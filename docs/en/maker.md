@@ -84,6 +84,7 @@ Eyes of two colors (heterochromia, each eye one solid color) are recognized: the
 
 - **Save.** The avatar is stored in this browser (IndexedDB), together with your pictures (two, or three if you added the third), the slider values and any hand-picked skin or eye color, so you can reopen it and keep editing. It shows up in the Home page's demo list, where you can click it to put it on the big avatar.
 - **Back up all.** Under *Saved avatars*, this downloads one backup file with every saved avatar and its pictures. *Import* takes it back, in this browser or another one, and the avatars stay editable. Clearing site data deletes saved avatars, so keep a backup. If you saved avatars on an old address (`bot-avatar.jaciezyt.com` or `bot-avatar.zzzz.yt`), *Bring them over* on bot-avatar.com copies them across.
+- **Publish to the gallery.** Next to *Download .json* (and on each saved avatar) there is *Publish to the gallery*. It opens the community gallery's publish page in a new tab and hands it the same pack *Download .json* gives. Nothing goes public from here: you sign in on the gallery, fill in a name, description and tags, accept its rules, and publish there. If the browser blocks the new tab, allow pop-ups and click again; if the gallery doesn't answer within a minute, download the `.json` and upload it on the gallery by hand.
 - **Export.** Download the `.json` and use it anywhere. The pack is the whole avatar in one file:
 
 ```html
@@ -92,6 +93,21 @@ Eyes of two colors (heterochromia, each eye one solid color) are recognized: the
 ```
 
 `pack="…"` fetches the file, so serve the page over http or https. On `file://`, use `BotAvatar.define('mine', pack)` and `rig="mine"` instead. See [Getting started](getting-started.md) for Vue and React.
+
+## Importing from the gallery
+
+An avatar's page on the gallery has *Import to the Playground*. It opens this site at
+
+```
+https://bot-avatar.com/#/import?pack=<the pack's URL, percent-encoded>
+```
+
+for example `#/import?pack=https%3A%2F%2F<gallery>%2Fapi%2Favatars%2F<id>%2Fpack`. The page loads the pack, shows it and where it came from, and saves it to this browser only when you click *Save to my avatars*; it then shows up in the Home page's demo list like any saved avatar.
+
+- Only packs on the gallery's address are loaded. Any other URL is refused, so the page can't be used to fetch arbitrary files. The pack must be a valid `bot-avatar-pack` (version 1, with a rig and a face layer), at most 1 MB, and every layer must be an inline WebP, PNG or JPEG data URL.
+- A gallery pack has only the finished layers, not the source pictures, so it can't be split again. Under *Saved avatars* it is marked *From the gallery* and has *Download .json* instead of *Edit*.
+- Importing the same gallery avatar again says so and offers to replace the one you have or save a copy.
+- The gallery's address is set when the site is built: `VITE_GALLERY_ORIGIN=https://<gallery> pnpm build` (the default is a placeholder until the gallery goes live). The dev server (`pnpm dev`) also accepts a gallery running locally on `http://localhost:8787` or `http://127.0.0.1:8787` (`wrangler dev`).
 
 ## Pack format
 

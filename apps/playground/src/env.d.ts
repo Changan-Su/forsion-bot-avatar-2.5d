@@ -11,3 +11,8 @@ declare module '*.md?meta' {
   const meta: { title: string; headings: { depth: number; id: string; text: string }[] };
   export default meta;
 }
+
+interface ImportMetaEnv {
+  /** The community gallery's origin (import from / publish to it); see lib/gallery.ts. */
+  readonly VITE_GALLERY_ORIGIN?: string;
+}

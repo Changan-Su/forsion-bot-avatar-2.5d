@@ -61,6 +61,8 @@ More in [Getting started](docs/en/getting-started.md).
 
 Open the [online Maker](https://bot-avatar.com/#/maker) (or run `pnpm dev` locally), and copy the two prompts. Give them, in one chat, to an image model (Gemini works well) together with a picture of your character. Drop the two resulting pictures into the page, click Build avatar, tweak the sliders, then save the avatar or download the `.json`. If the split bangs come out with holes, or a lock longer than drawn, an optional third prompt has the model recolor the front hair; put that picture into the third box and build again. Details are in [Making your own avatar](docs/en/maker.md).
 
+To share an avatar, *Publish to the gallery* hands its pack to the community gallery's publish page. Avatars on the gallery come back through `https://bot-avatar.com/#/import?pack=<pack URL>`, which previews one and saves it to your browser on a click (see [Importing from the gallery](docs/en/maker.md#importing-from-the-gallery)).
+
 ## Documentation
 
 - [Getting started](docs/en/getting-started.md): install, Vue, React, plain HTML, sizing, SSR
@@ -81,6 +83,8 @@ pnpm dev        # playground at http://127.0.0.1:5173
 pnpm build      # static site in apps/playground/dist
 pnpm typecheck
 ```
+
+The community gallery's address comes from `VITE_GALLERY_ORIGIN` at build time (`VITE_GALLERY_ORIGIN=https://<gallery> pnpm build`); until the gallery is live the default is a placeholder.
 
 ## License
 

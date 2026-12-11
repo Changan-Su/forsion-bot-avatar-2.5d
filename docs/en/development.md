@@ -25,6 +25,8 @@ pnpm typecheck
 
 The site is made of ES modules, so open it over http (`pnpm dev` or `vite preview`), not by double-clicking a `file://` page. The check pages in `tools/` are plain scripts and can be opened from `file://`.
 
+The playground talks to the community gallery (a separate site) for *Publish to the gallery* and `#/import?pack=…`. Its address is `VITE_GALLERY_ORIGIN`, read at build time (`VITE_GALLERY_ORIGIN=http://127.0.0.1:8787 pnpm dev`); the default is a placeholder until the gallery is live. A dev server also accepts packs from a gallery on `http://localhost:8787` / `http://127.0.0.1:8787` (`wrangler dev`). The code is in `apps/playground/src/lib/gallery.ts`; see [Importing from the gallery](maker.md#importing-from-the-gallery).
+
 ## Regenerating Rin's assets
 
 1. Use `tools/agy-prompts/1-front-view.md` to have the `image-generator` of agy produce several front views (the reference is the original picture on a green background), and pick one.

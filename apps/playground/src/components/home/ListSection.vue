@@ -6,6 +6,7 @@ import ChatRow from '../avatar/ChatRow.vue';
 import { rinProps } from '../../lib/rin';
 import { nadeshiko } from '../../lib/avatars';
 import { saved } from '../../lib/saved';
+import { galleryOf } from '../../lib/gallery';
 import { ago, t } from '../../i18n';
 </script>
 
@@ -31,7 +32,7 @@ import { ago, t } from '../../i18n';
         <ChatRow :name="t('home.list.rows.club.name')" :text="t('home.list.rows.club.text')" :time="t('home.list.rows.club.time')" :zone="false">
           <template #avatar><span class="emoji">⛺</span></template>
         </ChatRow>
-        <ChatRow v-for="rec in saved" :key="rec.id" :name="rec.name" :text="t('home.list.savedPreview')" :time="ago(rec.created)">
+        <ChatRow v-for="rec in saved" :key="rec.id" :name="rec.name" :text="t(galleryOf(rec) ? 'home.list.galleryPreview' : 'home.list.savedPreview')" :time="ago(rec.created)">
           <template #avatar><BotAvatar :pack="rec.pack" /></template>
         </ChatRow>
       </ChatList>

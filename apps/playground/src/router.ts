@@ -23,6 +23,8 @@ export const router = createRouter({
     { path: '/docs/:page', name: 'docs', component: () => import('./views/DocsView.vue') },
     { path: '/maker', name: 'maker', component: () => import('./views/MakerView.vue') },
     { path: '/new-maker', redirect: '/maker' },
+    // #/import?pack=<URL of a pack on the gallery> (the gallery's "Import to the Playground")
+    { path: '/import', name: 'import', component: () => import('./views/ImportView.vue') },
     { path: '/:rest(.*)*', redirect: '/' },
   ],
   async scrollBehavior(to, from, saved) {

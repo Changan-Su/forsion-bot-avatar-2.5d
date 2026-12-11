@@ -25,6 +25,8 @@ pnpm typecheck
 
 网站用的是 ES module，需要通过 http 打开（`pnpm dev` 或 `vite preview`），不能直接双击 `file://`。`tools/` 里的检查页是普通 script，可以直接用 `file://`。
 
+playground 的「发布到社区」和 `#/import?pack=…` 要和社区（另一个站点）打交道。社区地址由构建时的 `VITE_GALLERY_ORIGIN` 指定（`VITE_GALLERY_ORIGIN=http://127.0.0.1:8787 pnpm dev`），社区上线前默认值只是占位；开发服务器另外接受本地 `wrangler dev` 起的社区（`http://localhost:8787` / `http://127.0.0.1:8787`）上的头像包。代码在 `apps/playground/src/lib/gallery.ts`，说明见[从社区导入](maker.md#从社区导入)。
+
 ## 重新生成 Rin 的素材
 
 1. 用 `tools/agy-prompts/1-front-view.md` 让 agy 的 `image-generator` 出几张正脸（参考图是原图垫绿底），挑一张。

@@ -1,5 +1,6 @@
 <script setup lang="ts">
 import { computed, ref, watch } from 'vue';
+import { useRoute } from 'vue-router';
 import type { AvatarExpression, AvatarTrack } from '@bot-avatar/core';
 import { BotAvatar } from '@bot-avatar/vue';
 import SectionHeading from '../ui/SectionHeading.vue';
@@ -12,10 +13,14 @@ import AvatarStage from '../avatar/AvatarStage.vue';
 import ActionBar from '../avatar/ActionBar.vue';
 import AvatarPicker from './AvatarPicker.vue';
 import { demoAvatars, EXPRESSIONS } from '../../lib/avatars';
+import { savedReady } from '../../lib/saved';
 import { avatarSnippet, type Framework } from '../../lib/snippet';
 import { t } from '../../i18n';
 
-const avatarId = ref('rin');
+// #/?avatar=<id> (e.g. after importing one from the gallery) starts with that avatar
+const route = useRoute();
+const asked = typeof route.query.avatar === 'string' ? route.query.avatar : '';
+const avatarId = ref(asked || 'rin');
 const expression = ref<AvatarExpression>('neutral');
 const track = ref<AvatarTrack>('page');
 const blink = ref(true);
@@ -24,8 +29,9 @@ const fw = ref<Framework>('vue');
 
 const avatar = computed(() => demoAvatars.value.find((a) => a.id === avatarId.value) ?? demoAvatars.value[0]);
 // a saved avatar that was deleted in another tab → back to Rin
-watch(demoAvatars, (list) => {
-  if (!list.some((a) => a.id === avatarId.value)) avatarId.value = 'rin';
+// (the saved list loads after the page: wait for it before giving up on an asked-for avatar)
+watch([demoAvatars, savedReady], ([list, ready]) => {
+  if (!list.some((a) => a.id === avatarId.value) && (ready || avatarId.value !== asked)) avatarId.value = 'rin';
 });
 
 const el = ref<InstanceType<typeof BotAvatar> | null>(null);

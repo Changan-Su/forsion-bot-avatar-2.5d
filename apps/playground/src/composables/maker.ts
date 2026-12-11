@@ -6,6 +6,7 @@ import type { AvatarPack } from '@bot-avatar/core';
 import { AvatarMaker, AvatarStore, type SavedAvatar, type SvgLayer, type SvgLayerRole } from '@bot-avatar/maker';
 import { refreshSaved, removeSaved, newId } from '../lib/saved';
 import { BACKUP_FORMAT, addRecords, readBackup } from '../lib/backup';
+import { galleryHost, publishToGallery, type PublishResult } from '../lib/gallery';
 import { TWEAKS, defaultTweaks, applyTweaks, type Rig, type Tweaks } from '../lib/tweaks';
 import { composeFlatLayer, prepareFaceCache, renderRecoloredFace, type FaceCache } from '../lib/recolor';
 import { t, type MsgKey } from '../i18n';
@@ -369,6 +370,29 @@ export function createMaker(initialMode: MakerMode = 'svg') {
     a.click();
     setTimeout(() => URL.revokeObjectURL(a.href), 1000);
   }
+  // ---------- publish to the gallery ----------
+  /** Where the last publish started from (the avatar being edited, or a saved one) and how it went. */
+  const publishState = shallowRef<{ from: 'current' | string; result: PublishResult | 'busy'; msg?: string } | null>(null);
+  const publishText = computed(() => {
+    const s = publishState.value;
+    if (!s) return '';
+    if (s.result === 'busy') return t('gallery.publishing');
+    if (s.result === 'replaced') return '';
+    return t(`gallery.${s.result}`, { host: galleryHost(), msg: s.msg ?? '' });
+  });
+  /** Opens the gallery's publish page with this avatar (what Download .json would give), or a saved one's pack. Call from a click. */
+  async function publish(rec?: SavedAvatar) {
+    if (!rec && !draft.value) return;
+    const from = rec ? rec.id : 'current';
+    publishState.value = { from, result: 'busy' };
+    let msg: string | undefined;
+    const pack = rec ? Promise.resolve({ ...rec.pack, name: rec.name }) : buildExportPack();
+    pack.catch((err) => (msg = (err as Error).message || String(err)));
+    const result = await publishToGallery(pack);
+    if (result === 'replaced') return; // a newer publish owns the status line now
+    publishState.value = { from, result, msg };
+  }
+
   async function save() {
     const c = current.value;
     if (!c) return;
@@ -483,6 +507,7 @@ export function createMaker(initialMode: MakerMode = 'svg') {
     faceTint, canFaceTint, faceShown, facePicked, setFaceHex, draft, layers,
     picking, skinCss, pickedSkin, autoSkin,
     name, isSaved, saveStatus, saveStatusText, displayName, fileName, embedCode, download, save,
+    publish, publishState, publishText,
     openRecord, remove, importFile,
   };
 }
