@@ -4,14 +4,18 @@ import { copy } from '../lib/clipboard';
 /** copy(text) plus a `copied` flag that resets after a moment (for "Copied" feedback). */
 export function useCopy(ms = 1600) {
   const copied = ref(false);
-  let timer = 0;
+  let timer: ReturnType<typeof setTimeout> | undefined;
   async function run(text: string) {
     await copy(text);
     copied.value = true;
-    clearTimeout(timer);
-    timer = window.setTimeout(() => (copied.value = false), ms);
+    if (timer !== undefined) clearTimeout(timer);
+    timer = setTimeout(() => {
+      copied.value = false;
+    }, ms);
   }
-  onBeforeUnmount(() => clearTimeout(timer));
+  onBeforeUnmount(() => {
+    if (timer !== undefined) clearTimeout(timer);
+  });
   return { copied, copy: run };
 }
 
@@ -21,7 +25,7 @@ export function useCopy(ms = 1600) {
  */
 export function useCodeCopy(root: Ref<HTMLElement | null>) {
   async function onClick(e: MouseEvent) {
-    const btn = (e.target as HTMLElement).closest<HTMLButtonElement>('[data-copy]');
+    const btn = (e.target as HTMLElement | null)?.closest<HTMLButtonElement>('[data-copy]');
     if (!btn) return;
     const code = btn.parentElement?.querySelector('pre code, pre');
     if (!code) return;

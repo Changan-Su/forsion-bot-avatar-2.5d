@@ -1,7 +1,7 @@
 <script setup lang="ts">
 import MakerStep from './MakerStep.vue';
 import DropZone from './DropZone.vue';
-import UiButton from '../ui/UiButton.vue';
+import { UiButton } from '@bot-avatar/ui';
 import { useMaker } from '../../composables/maker';
 import { t } from '../../i18n';
 

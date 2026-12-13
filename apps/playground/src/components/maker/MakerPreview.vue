@@ -1,11 +1,10 @@
 <script setup lang="ts">
 import { ref } from 'vue';
 import { BotAvatar } from '@bot-avatar/vue';
-import AvatarStage from '../avatar/AvatarStage.vue';
-import ActionBar from '../avatar/ActionBar.vue';
+import { ActionBar, AvatarStage, UiBadge } from '@bot-avatar/ui';
 import ChatRow from '../avatar/ChatRow.vue';
-import UiBadge from '../ui/UiBadge.vue';
 import LayerGrid from './LayerGrid.vue';
+import { actionItems } from '../../lib/avatars';
 import { rinProps } from '../../lib/rin';
 import { useMaker } from '../../composables/maker';
 import { t } from '../../i18n';
@@ -21,7 +20,7 @@ const big = ref<InstanceType<typeof BotAvatar> | null>(null);
       <BotAvatar v-if="m.draft.value" id="big" ref="big" :pack="m.draft.value" track="page" />
       <BotAvatar v-else id="big" ref="big" v-bind="rinProps" track="page" />
       <template #footer>
-        <ActionBar :target="big" center />
+        <ActionBar :target="big" :actions="actionItems" :label="t('common.actions')" center />
         <p id="stageText" class="caption">
           <template v-if="!m.current.value">{{ t('maker.preview.sample') }}</template>
           <template v-else>

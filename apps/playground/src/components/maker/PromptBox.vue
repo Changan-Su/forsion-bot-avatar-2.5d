@@ -1,7 +1,6 @@
 <script setup lang="ts">
 import { ref } from 'vue';
-import CopyButton from '../ui/CopyButton.vue';
-import Icon from '../ui/Icon.vue';
+import { CopyButton, Icon } from '@bot-avatar/ui';
 import { t } from '../../i18n';
 
 /** A prompt to copy, with a smooth animated drawer to peek at its text without shifting the button. */
@@ -16,7 +15,7 @@ const open = ref(false);
 <template>
   <div class="prompt">
     <div class="bar" :class="{ spread }">
-      <CopyButton :text="text" :label="label" :variant="variant" :size="size" />
+      <CopyButton :text="text" :label="label" :copied-label="t('common.copied')" :variant="variant" :size="size" />
       <button type="button" class="toggle" :aria-expanded="open" @click="open = !open">
         <Icon name="chevron-right" :size="14" class="chev" :class="{ open }" />
         <span>{{ t('maker.step1.view') }}</span>

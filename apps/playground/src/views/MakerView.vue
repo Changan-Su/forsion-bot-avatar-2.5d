@@ -8,9 +8,7 @@ import TuneStep from '../components/maker/TuneStep.vue';
 import SaveStep from '../components/maker/SaveStep.vue';
 import SavedAvatars from '../components/maker/SavedAvatars.vue';
 import MakerPreview from '../components/maker/MakerPreview.vue';
-import SectionHeading from '../components/ui/SectionHeading.vue';
-import SegmentedControl from '../components/ui/SegmentedControl.vue';
-import UiButton from '../components/ui/UiButton.vue';
+import { SectionHeading, SegmentedControl, UiButton } from '@bot-avatar/ui';
 import { createMaker, provideMaker, type MakerMode } from '../composables/maker';
 import { t } from '../i18n';
 

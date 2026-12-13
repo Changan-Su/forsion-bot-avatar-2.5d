@@ -3,16 +3,11 @@ import { computed, ref, watch } from 'vue';
 import { useRoute } from 'vue-router';
 import type { AvatarExpression, AvatarTrack } from '@bot-avatar/core';
 import { BotAvatar } from '@bot-avatar/vue';
-import SectionHeading from '../ui/SectionHeading.vue';
-import SegmentedControl from '../ui/SegmentedControl.vue';
-import UiSwitch from '../ui/UiSwitch.vue';
-import RangeField from '../ui/RangeField.vue';
-import CodeBlock from '../ui/CodeBlock.vue';
-import UiCard from '../ui/UiCard.vue';
-import AvatarStage from '../avatar/AvatarStage.vue';
-import ActionBar from '../avatar/ActionBar.vue';
+import {
+  ActionBar, AvatarStage, CodeBlock, RangeField, SectionHeading, SegmentedControl, UiCard, UiSwitch,
+} from '@bot-avatar/ui';
 import AvatarPicker from './AvatarPicker.vue';
-import { demoAvatars, EXPRESSIONS } from '../../lib/avatars';
+import { actionItems, demoAvatars, EXPRESSIONS } from '../../lib/avatars';
 import { savedReady } from '../../lib/saved';
 import { avatarSnippet, type Framework } from '../../lib/snippet';
 import { t } from '../../i18n';
@@ -61,7 +56,7 @@ const code = computed(() => avatarSnippet(fw.value, { track: track.value, expres
               :blink="blink ? undefined : 'off'" :style="{ width: size + 'px' }"
             />
             <template #footer>
-              <ActionBar :target="el" center />
+              <ActionBar :target="el" :actions="actionItems" :label="t('common.actions')" center />
               <p v-if="track === 'hover'" class="hint">{{ t('home.play.hoverHint') }}</p>
             </template>
           </AvatarStage>
@@ -89,7 +84,7 @@ const code = computed(() => avatarSnippet(fw.value, { track: track.value, expres
           <RangeField id="pg-size" v-model="size" :label="t('home.play.size')" :min="48" :max="260" :step="4" :display="size + 'px'" />
           <div class="code">
             <SegmentedControl v-model="fw" :options="fwOptions" size="sm" label="Framework" />
-            <CodeBlock :code="code" :lang="fw === 'react' ? 'jsx' : fw" />
+            <CodeBlock :code="code" :lang="fw === 'react' ? 'jsx' : fw" :copy-label="t('common.copy')" />
             <p class="note" v-html="t('home.play.note')" />
           </div>
         </UiCard>

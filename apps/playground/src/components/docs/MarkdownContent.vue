@@ -1,7 +1,7 @@
 <script setup lang="ts">
 import { ref } from 'vue';
 import { useRouter } from 'vue-router';
-import { useCodeCopy } from '../../composables/copy';
+import { useCodeCopy } from '@bot-avatar/ui';
 
 /** Rendered Markdown. Links to other docs go through the router; code blocks get copy buttons. */
 defineProps<{ html: string }>();

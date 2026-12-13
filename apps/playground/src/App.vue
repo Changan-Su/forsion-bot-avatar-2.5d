@@ -1,14 +1,15 @@
 <script setup lang="ts">
 import { onMounted } from 'vue';
 import { useRoute } from 'vue-router';
+import { useTheme } from '@bot-avatar/ui';
 import SiteHeader from './components/layout/SiteHeader.vue';
 import SiteFooter from './components/layout/SiteFooter.vue';
 import SearchDialog from './components/layout/SearchDialog.vue';
 import MoveNotice from './components/layout/MoveNotice.vue';
 import { refreshSaved } from './lib/saved';
 import { t } from './i18n';
-import './composables/theme';
 
+useTheme();
 const route = useRoute();
 onMounted(refreshSaved);
 const skip = () => document.getElementById('main')?.focus();

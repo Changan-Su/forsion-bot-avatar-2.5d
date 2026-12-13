@@ -1,4 +1,4 @@
-/* Rendered Markdown (the docs). */
+/* Rendered Markdown (docs and long-form pages). */
 .prose { color: var(--text-2); font-size: 15.5px; line-height: 1.75; min-width: 0; }
 .prose > :first-child { margin-top: 0; }
 .prose p, .prose ul, .prose ol, .prose .code-block, .prose .table-wrap, .prose blockquote { margin: 0 0 18px; }

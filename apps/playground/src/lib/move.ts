@@ -2,7 +2,7 @@ import { ref, shallowRef } from 'vue';
 import { addRecords } from './backup';
 import { refreshSaved } from './saved';
 import { setLang, t, type MsgKey } from '../i18n';
-import { setTheme } from '../composables/theme';
+import { setTheme } from '@bot-avatar/ui';
 
 // The site moved to bot-avatar.com from bot-avatar.jaciezyt.com and bot-avatar.zzzz.yt. Saved
 // avatars live in IndexedDB, which belongs to one origin, so they stay on the old domains. Each old

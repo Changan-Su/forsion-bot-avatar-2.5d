@@ -5,9 +5,9 @@ import { createApp } from 'vue';
 import { BotAvatarPlugin } from '@bot-avatar/vue';
 import App from './App.vue';
 import { router } from './router';
-import './styles/tokens.css';
-import './styles/base.css';
-import './styles/code.css';
-import './styles/prose.css';
+import '@bot-avatar/ui/styles/tokens.css';
+import '@bot-avatar/ui/styles/base.css';
+import '@bot-avatar/ui/styles/code.css';
+import '@bot-avatar/ui/styles/prose.css';
 
 createApp(App).use(router).use(BotAvatarPlugin).mount('#app');

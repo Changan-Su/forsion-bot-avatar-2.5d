@@ -1,6 +1,10 @@
+<script lang="ts">
+export type UiBadgeTone = 'neutral' | 'brand' | 'success' | 'warn' | 'danger';
+</script>
+
 <script setup lang="ts">
 /** A small pill label. */
-withDefaults(defineProps<{ tone?: 'neutral' | 'brand' | 'warn' }>(), { tone: 'neutral' });
+withDefaults(defineProps<{ tone?: UiBadgeTone }>(), { tone: 'neutral' });
 </script>
 
 <template>
@@ -14,5 +18,7 @@ withDefaults(defineProps<{ tone?: 'neutral' | 'brand' | 'warn' }>(), { tone: 'ne
 }
 .neutral { background: var(--surface-2); color: var(--text-2); border-color: var(--border); }
 .brand { background: var(--brand-soft); color: var(--brand-text); border-color: var(--brand-line); }
-.warn { background: color-mix(in srgb, var(--accent) 16%, transparent); color: color-mix(in srgb, var(--accent) 60%, var(--text)); }
+.success { background: var(--success-bg); color: var(--success); border-color: color-mix(in srgb, var(--success) 30%, transparent); }
+.warn { background: var(--warn-bg); color: var(--warn-text); border-color: color-mix(in srgb, var(--accent) 35%, transparent); }
+.danger { background: var(--danger-bg); color: var(--danger); border-color: color-mix(in srgb, var(--danger) 30%, transparent); }
 </style>

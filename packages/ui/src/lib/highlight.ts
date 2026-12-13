@@ -1,6 +1,5 @@
-// A very small highlighter for the code the site generates at runtime (the playground's tag,
-// the maker's embed snippet): comments, tags, attribute names and strings. The docs and the
-// static snippets are highlighted by Shiki at build time instead.
+// A very small highlighter for runtime-generated code snippets: comments, tags, attribute names
+// and strings. Static Markdown snippets can be highlighted by Shiki at build time instead.
 const esc = (s: string) => s.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;');
 const span = (cls: string, s: string) => `<span class="tk-${cls}">${esc(s)}</span>`;
 

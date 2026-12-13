@@ -1,7 +1,6 @@
 <script setup lang="ts">
 import { computed } from 'vue';
-import UiButton from '../ui/UiButton.vue';
-import Icon from '../ui/Icon.vue';
+import { Icon, UiButton } from '@bot-avatar/ui';
 import { OLD_HOSTS, OLD_ORIGINS, migrateUrl, dismissMove, moveState, moveStatus, onNewSite, startMove } from '../../lib/move';
 import { t } from '../../i18n';
 

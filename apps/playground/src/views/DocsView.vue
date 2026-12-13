@@ -5,8 +5,7 @@ import DocsSidebar from '../components/docs/DocsSidebar.vue';
 import DocsToc from '../components/docs/DocsToc.vue';
 import DocsPager from '../components/docs/DocsPager.vue';
 import MarkdownContent from '../components/docs/MarkdownContent.vue';
-import UiButton from '../components/ui/UiButton.vue';
-import Icon from '../components/ui/Icon.vue';
+import { Icon, UiButton } from '@bot-avatar/ui';
 import { DOC_GROUPS, loadDoc, type DocPage } from '../lib/docs';
 import { lang, t } from '../i18n';
 

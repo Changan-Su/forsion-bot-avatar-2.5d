@@ -42,7 +42,7 @@
 .shiki span { color: var(--shiki-light); }
 :root[data-theme="dark"] .shiki span { color: var(--shiki-dark); }
 
-/* the small runtime highlighter (lib/highlight.ts) for generated code */
+/* the small runtime highlighter (@bot-avatar/ui/highlight) for generated code */
 .tk-tag { color: var(--tk-tag); }
 .tk-attr { color: var(--tk-attr); }
 .tk-str { color: var(--tk-str); }

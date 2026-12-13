@@ -16,6 +16,9 @@ importers:
       '@bot-avatar/maker':
         specifier: workspace:*
         version: link:../../packages/maker
+      '@bot-avatar/ui':
+        specifier: workspace:*
+        version: link:../../packages/ui
       '@bot-avatar/vue':
         specifier: workspace:*
         version: link:../../packages/vue
@@ -61,6 +64,21 @@ importers:
       react:
         specifier: '>=18'
         version: 19.3.1
+
+  packages/ui:
+    devDependencies:
+      typescript:
+        specifier: ~5.6.0
+        version: 5.6.3
+      vue:
+        specifier: ^3.5.0
+        version: 3.5.47(typescript@5.6.3)
+      vue-router:
+        specifier: ^4.5.0
+        version: 4.6.5(vue@3.5.47(typescript@5.6.3))
+      vue-tsc:
+        specifier: ^2.2.0
+        version: 2.2.12(typescript@5.6.3)
 
   packages/vue:
     dependencies:

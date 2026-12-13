@@ -1,7 +1,7 @@
 <script setup lang="ts">
 import { computed, nextTick, onBeforeUnmount, onMounted, ref, watch } from 'vue';
 import { useRouter } from 'vue-router';
-import Icon from '../ui/Icon.vue';
+import { Icon } from '@bot-avatar/ui';
 import { DOC_PAGES, docMeta } from '../../lib/docs';
 import { lang, t } from '../../i18n';
 import { searchOpen } from '../../composables/search';

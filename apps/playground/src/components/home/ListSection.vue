@@ -1,6 +1,5 @@
 <script setup lang="ts">
-import SectionHeading from '../ui/SectionHeading.vue';
-import UiButton from '../ui/UiButton.vue';
+import { SectionHeading, UiButton } from '@bot-avatar/ui';
 import ChatList from '../avatar/ChatList.vue';
 import ChatRow from '../avatar/ChatRow.vue';
 import { rinProps } from '../../lib/rin';

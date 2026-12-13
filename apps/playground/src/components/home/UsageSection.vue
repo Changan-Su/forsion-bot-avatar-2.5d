@@ -1,9 +1,6 @@
 <script setup lang="ts">
 import { ref } from 'vue';
-import SectionHeading from '../ui/SectionHeading.vue';
-import SegmentedControl from '../ui/SegmentedControl.vue';
-import CodeBlock from '../ui/CodeBlock.vue';
-import UiButton from '../ui/UiButton.vue';
+import { CodeBlock, SectionHeading, SegmentedControl, UiButton } from '@bot-avatar/ui';
 import vue from '../../content/usage-vue.md';
 import react from '../../content/usage-react.md';
 import html from '../../content/usage-html.md';

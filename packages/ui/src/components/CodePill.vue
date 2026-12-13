@@ -1,12 +1,22 @@
 <script setup lang="ts">
 import { computed } from 'vue';
 import Icon from './Icon.vue';
-import { useCopy } from '../../composables/copy';
-import { highlightMarkup } from '../../lib/highlight';
-import { t } from '../../i18n';
+import { useCopy } from '../composables/copy';
+import { highlightMarkup } from '../lib/highlight';
 
 /** A one-line code snippet with a copy button. */
-const props = defineProps<{ code: string }>();
+const props = withDefaults(
+  defineProps<{
+    code: string;
+    copyLabel?: string;
+    copiedLabel?: string;
+  }>(),
+  {
+    copyLabel: 'Copy',
+    copiedLabel: 'Copied',
+  },
+);
+
 const html = computed(() => highlightMarkup(props.code));
 const { copied, copy } = useCopy();
 </script>
@@ -14,7 +24,7 @@ const { copied, copy } = useCopy();
 <template>
   <div class="pill">
     <code v-html="html" />
-    <button type="button" :aria-label="copied ? t('common.copied') : t('common.copy')" :title="t('common.copy')" @click="copy(props.code)">
+    <button type="button" :aria-label="copied ? copiedLabel : copyLabel" :title="copyLabel" @click="copy(props.code)">
       <Icon :name="copied ? 'check' : 'copy'" :size="15" :class="{ ok: copied }" />
     </button>
   </div>

@@ -1,0 +1,32 @@
+{
+  "name": "@bot-avatar/ui",
+  "private": true,
+  "version": "0.1.0",
+  "type": "module",
+  "description": "Internal shared design tokens, base styles, theme composable, and Vue UI components for bot-avatar apps.",
+  "exports": {
+    ".": "./src/index.ts",
+    "./styles/tokens.css": "./src/styles/tokens.css",
+    "./styles/base.css": "./src/styles/base.css",
+    "./styles/code.css": "./src/styles/code.css",
+    "./styles/prose.css": "./src/styles/prose.css",
+    "./theme": "./src/composables/theme.ts",
+    "./copy": "./src/composables/copy.ts",
+    "./clipboard": "./src/lib/clipboard.ts",
+    "./highlight": "./src/lib/highlight.ts",
+    "./components/*": "./src/components/*"
+  },
+  "scripts": {
+    "typecheck": "vue-tsc --noEmit"
+  },
+  "peerDependencies": {
+    "vue": "^3.5.0",
+    "vue-router": "^4.5.0"
+  },
+  "devDependencies": {
+    "typescript": "~5.6.0",
+    "vue": "^3.5.0",
+    "vue-router": "^4.5.0",
+    "vue-tsc": "^2.2.0"
+  }
+}

@@ -2,7 +2,7 @@
 import { computed, ref } from 'vue';
 import type { SvgLayerRole } from '@bot-avatar/maker';
 import MakerStep from './MakerStep.vue';
-import Icon from '../ui/Icon.vue';
+import { Icon } from '@bot-avatar/ui';
 import { useMaker } from '../../composables/maker';
 import { t } from '../../i18n';
 

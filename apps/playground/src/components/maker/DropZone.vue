@@ -1,6 +1,6 @@
 <script setup lang="ts">
 import { ref, watch, onBeforeUnmount } from 'vue';
-import Icon from '../ui/Icon.vue';
+import { Icon } from '@bot-avatar/ui';
 import { t } from '../../i18n';
 
 /**

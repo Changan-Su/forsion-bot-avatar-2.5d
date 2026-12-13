@@ -1,6 +1,5 @@
 <script setup lang="ts">
-import UiButton from '../ui/UiButton.vue';
-import Icon from '../ui/Icon.vue';
+import { Icon, UiButton } from '@bot-avatar/ui';
 import { nadeshiko } from '../../lib/avatars';
 import back from '../../assets/nadeshiko_back.webp';
 import face from '../../assets/nadeshiko_face.webp';

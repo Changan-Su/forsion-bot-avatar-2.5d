@@ -1,7 +1,6 @@
 <script setup lang="ts">
 import type { SavedAvatar } from '@bot-avatar/maker';
-import UiButton from '../ui/UiButton.vue';
-import UiCard from '../ui/UiCard.vue';
+import { UiButton, UiCard } from '@bot-avatar/ui';
 import { saved } from '../../lib/saved';
 import { galleryHost, galleryOf, galleryPage } from '../../lib/gallery';
 import { downloadBackup } from '../../lib/backup';

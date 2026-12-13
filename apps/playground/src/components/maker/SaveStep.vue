@@ -1,7 +1,6 @@
 <script setup lang="ts">
 import MakerStep from './MakerStep.vue';
-import UiButton from '../ui/UiButton.vue';
-import CodeBlock from '../ui/CodeBlock.vue';
+import { CodeBlock, UiButton } from '@bot-avatar/ui';
 import { useMaker } from '../../composables/maker';
 import { galleryHost } from '../../lib/gallery';
 import { t } from '../../i18n';
@@ -28,7 +27,7 @@ const m = useMaker();
     <details class="embed">
       <summary>{{ t('maker.step4.embed') }}</summary>
       <p class="hint" v-html="t('maker.step4.embedHint')" />
-      <CodeBlock id="embedCode" :code="m.embedCode.value" lang="html" />
+      <CodeBlock id="embedCode" :code="m.embedCode.value" lang="html" :copy-label="t('common.copy')" />
     </details>
   </MakerStep>
 </template>

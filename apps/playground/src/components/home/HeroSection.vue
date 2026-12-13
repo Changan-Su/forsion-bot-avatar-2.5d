@@ -2,9 +2,7 @@
 import { ref } from 'vue';
 import type { AvatarAction } from '@bot-avatar/core';
 import { BotAvatar } from '@bot-avatar/vue';
-import AvatarStage from '../avatar/AvatarStage.vue';
-import UiButton from '../ui/UiButton.vue';
-import CodePill from '../ui/CodePill.vue';
+import { AvatarStage, CodePill, UiButton } from '@bot-avatar/ui';
 import { rinProps } from '../../lib/rin';
 import { t } from '../../i18n';
 
@@ -28,7 +26,11 @@ const poke = () => big.value?.play(cycle[next++ % cycle.length]);
           <UiButton to="/docs/getting-started" variant="primary" size="lg" icon-right="arrow-right">{{ t('home.hero.start') }}</UiButton>
           <UiButton to="/maker" size="lg" icon="wand">{{ t('home.hero.make') }}</UiButton>
         </div>
-        <CodePill code='<bot-avatar pack="mika.json" track="page"></bot-avatar>' />
+        <CodePill
+          code='<bot-avatar pack="mika.json" track="page"></bot-avatar>'
+          :copy-label="t('common.copy')"
+          :copied-label="t('common.copied')"
+        />
       </div>
 
       <div class="visual">

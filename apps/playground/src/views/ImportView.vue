@@ -3,11 +3,8 @@ import { computed, ref, shallowRef, watch } from 'vue';
 import { useRoute } from 'vue-router';
 import type { AvatarPack } from '@bot-avatar/core';
 import { BotAvatar } from '@bot-avatar/vue';
-import SectionHeading from '../components/ui/SectionHeading.vue';
-import UiButton from '../components/ui/UiButton.vue';
-import UiCard from '../components/ui/UiCard.vue';
-import AvatarStage from '../components/avatar/AvatarStage.vue';
-import ActionBar from '../components/avatar/ActionBar.vue';
+import { ActionBar, AvatarStage, SectionHeading, UiButton, UiCard } from '@bot-avatar/ui';
+import { actionItems } from '../lib/avatars';
 import {
   GALLERY_ORIGINS, checkPackUrl, fetchPack, findImported, galleryHost, galleryPage, saveImported,
   type GallerySource, type SavedRecord,
@@ -95,7 +92,7 @@ async function save(replace: boolean) {
         <div v-else-if="state.kind === 'loading'" class="spinner" aria-hidden="true" />
         <div v-else class="none" aria-hidden="true">?</div>
         <template v-if="pack" #footer>
-          <ActionBar :target="big" center />
+          <ActionBar :target="big" :actions="actionItems" :label="t('common.actions')" center />
         </template>
       </AvatarStage>
 

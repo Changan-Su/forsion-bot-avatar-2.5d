@@ -3,7 +3,7 @@ import MakerStep from './MakerStep.vue';
 import FaceColorField from './FaceColorField.vue';
 import EyeColorField from './EyeColorField.vue';
 import SkinColorField from './SkinColorField.vue';
-import RangeField from '../ui/RangeField.vue';
+import { RangeField } from '@bot-avatar/ui';
 import { useMaker } from '../../composables/maker';
 import { t } from '../../i18n';
 

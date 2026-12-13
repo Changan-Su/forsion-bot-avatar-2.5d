@@ -1,6 +1,6 @@
 <script setup lang="ts">
 import ColorRow from './ColorRow.vue';
-import UiButton from '../ui/UiButton.vue';
+import { UiButton } from '@bot-avatar/ui';
 import { useMaker } from '../../composables/maker';
 import { t } from '../../i18n';
 

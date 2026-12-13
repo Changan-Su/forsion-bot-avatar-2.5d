@@ -24,4 +24,5 @@ export const demoAvatars = computed<DemoAvatar[]>(() => [
 ]);
 
 export const ACTIONS: AvatarAction[] = ['blink', 'nod', 'shake', 'happy', 'angry'];
+export const actionItems = computed(() => ACTIONS.map((value) => ({ value, label: t(`common.action.${value}`) })));
 export const EXPRESSIONS: AvatarExpression[] = ['neutral', 'happy', 'angry'];

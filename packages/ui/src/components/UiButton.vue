@@ -1,3 +1,8 @@
+<script lang="ts">
+export type UiButtonVariant = 'primary' | 'secondary' | 'ghost' | 'danger' | 'danger-solid' | 'soft';
+export type UiButtonSize = 'sm' | 'md' | 'lg';
+</script>
+
 <script setup lang="ts">
 import { computed } from 'vue';
 import { RouterLink, type RouteLocationRaw } from 'vue-router';
@@ -5,8 +10,8 @@ import Icon, { type IconName } from './Icon.vue';
 
 const props = withDefaults(
   defineProps<{
-    variant?: 'primary' | 'secondary' | 'ghost' | 'danger' | 'soft';
-    size?: 'sm' | 'md' | 'lg';
+    variant?: UiButtonVariant;
+    size?: UiButtonSize;
     /** A route: renders a RouterLink. */
     to?: RouteLocationRaw;
     /** A URL: renders an <a>. */
@@ -14,13 +19,15 @@ const props = withDefaults(
     /** Render as a <label> (wrapping a hidden file input). */
     label?: boolean;
     icon?: IconName;
+    /** Render the leading icon in its filled state (e.g. liked heart). */
+    iconFilled?: boolean;
     iconRight?: IconName;
     type?: 'button' | 'submit';
     disabled?: boolean;
     pressed?: boolean;
     block?: boolean;
   }>(),
-  { variant: 'secondary', size: 'md', type: 'button' },
+  { variant: 'secondary', size: 'md', type: 'button', iconFilled: false },
 );
 
 const tag = computed(() => (props.to ? RouterLink : props.href ? 'a' : props.label ? 'label' : 'button'));
@@ -35,7 +42,7 @@ const iconSize = computed(() => (props.size === 'sm' ? 14 : props.size === 'lg' 
 
 <template>
   <component :is="tag" v-bind="attrs" class="btn" :class="[variant, size, { block, pressed }]">
-    <Icon v-if="icon" :name="icon" :size="iconSize" />
+    <Icon v-if="icon" :name="icon" :size="iconSize" :filled="iconFilled" />
     <slot />
     <Icon v-if="iconRight" :name="iconRight" :size="iconSize" class="right" />
   </component>
@@ -66,6 +73,12 @@ const iconSize = computed(() => (props.size === 'sm' ? 14 : props.size === 'lg' 
 .soft:hover:not(:disabled) { background: var(--surface-3); }
 .danger { background: transparent; color: var(--text-2); border-color: var(--border); }
 .danger:hover:not(:disabled) { color: var(--danger); border-color: color-mix(in srgb, var(--danger) 45%, transparent); background: color-mix(in srgb, var(--danger) 7%, transparent); }
+.danger-solid {
+  background: var(--danger-solid, var(--danger));
+  color: var(--on-danger, #ffffff);
+  box-shadow: 0 1px 0 rgba(255, 255, 255, 0.14) inset, 0 6px 18px -8px var(--danger);
+}
+.danger-solid:hover:not(:disabled) { background: var(--danger-solid-hover, color-mix(in srgb, var(--danger) 88%, #000)); }
 .pressed, .pressed:hover { background: var(--brand-soft) !important; color: var(--brand-text) !important; border-color: var(--brand-line) !important; }
 .right { margin-left: -1px; transition: transform 0.15s; }
 .btn:hover .right { transform: translateX(2px); }

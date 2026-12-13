@@ -1,11 +1,9 @@
 <script setup lang="ts">
 import { useRoute } from 'vue-router';
+import { Icon, LangSwitch, ThemeToggle } from '@bot-avatar/ui';
 import SiteLogo from './SiteLogo.vue';
-import ThemeToggle from './ThemeToggle.vue';
-import LangSwitch from './LangSwitch.vue';
-import Icon from '../ui/Icon.vue';
 import { searchOpen } from '../../composables/search';
-import { t } from '../../i18n';
+import { lang, setLang, t } from '../../i18n';
 
 const route = useRoute();
 const isMac = /Mac|iPhone|iPad/.test(navigator.platform || navigator.userAgent);
@@ -25,8 +23,8 @@ const isMac = /Mac|iPhone|iPad/.test(navigator.platform || navigator.userAgent);
           <span class="label">{{ t('nav.search') }}</span>
           <kbd class="keys">{{ isMac ? '⌘' : 'Ctrl' }} K</kbd>
         </button>
-        <LangSwitch />
-        <ThemeToggle />
+        <LangSwitch :label="t('nav.langShort')" :title="t('nav.lang')" @toggle="setLang(lang === 'zh' ? 'en' : 'zh')" />
+        <ThemeToggle :to-light-label="t('nav.toLight')" :to-dark-label="t('nav.toDark')" />
         <a
           class="icon-btn" href="https://github.com/Jaciezyt/bot-avatar" target="_blank" rel="noopener noreferrer"
           aria-label="GitHub" title="GitHub"
