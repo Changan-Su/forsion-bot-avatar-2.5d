@@ -1,6 +1,8 @@
 import type {
   AdminAvatarStatusRequest,
   AdminReportRequest,
+  AdminUserBanRequest,
+  AdminUserBanResponse,
   ApiError,
   ApiErrorCode,
   AvatarDetail,
@@ -153,5 +155,11 @@ export const api = {
     request<{ id: number; status: ReportStatus }>(`/api/admin/reports/${id}`, {
       method: 'POST',
       body: JSON.stringify({ action }),
+    }),
+
+  setUserBan: (userId: number, body: AdminUserBanRequest) =>
+    request<AdminUserBanResponse>(`/api/admin/users/${userId}/ban`, {
+      method: 'POST',
+      body: JSON.stringify(body),
     }),
 };

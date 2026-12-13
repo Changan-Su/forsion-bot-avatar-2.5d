@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import { UiButton, UiCard } from '@bot-avatar/ui';
 import { t } from '@/i18n';
 
 const sections = [
@@ -12,7 +13,7 @@ const sections = [
 
 <template>
   <div class="container page">
-    <article class="article card">
+    <UiCard tag="article" pad="lg" class="article">
       <header class="head">
         <h1>{{ t('rules.title') }}</h1>
         <p>{{ t('rules.subtitle') }}</p>
@@ -24,10 +25,10 @@ const sections = [
       </section>
 
       <footer class="foot">
-        <RouterLink to="/" class="btn">{{ t('common.backHome') }}</RouterLink>
-        <RouterLink to="/publish" class="btn btn-primary">{{ t('home.publishCta') }}</RouterLink>
+        <UiButton to="/" variant="secondary">{{ t('common.backHome') }}</UiButton>
+        <UiButton to="/publish" variant="primary" icon="plus">{{ t('home.publishCta') }}</UiButton>
       </footer>
-    </article>
+    </UiCard>
   </div>
 </template>
 
@@ -39,7 +40,6 @@ const sections = [
 .article {
   max-width: 780px;
   margin: 0 auto;
-  padding: 32px;
   display: grid;
   gap: 24px;
 }
@@ -53,7 +53,7 @@ const sections = [
 
 .head h1 {
   font-size: clamp(24px, 3.2vw, 32px);
-  font-weight: 800;
+  font-weight: 720;
   letter-spacing: -0.02em;
 }
 
@@ -69,7 +69,7 @@ const sections = [
 
 .section h2 {
   font-size: 17px;
-  font-weight: 700;
+  font-weight: 680;
 }
 
 .section p {
@@ -84,11 +84,5 @@ const sections = [
   gap: 10px;
   padding-top: 12px;
   border-top: 1px solid var(--border);
-}
-
-@media (max-width: 640px) {
-  .article {
-    padding: 20px;
-  }
 }
 </style>

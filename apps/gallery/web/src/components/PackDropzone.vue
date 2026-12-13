@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import { Icon, UiButton } from '@bot-avatar/ui';
 import { ref } from 'vue';
 import { MAX_PACK_BYTES, checkPack, type CheckedPack } from '@shared/validate';
 import { formatBytes, t } from '@/i18n';
@@ -98,12 +99,14 @@ function openPicker() {
         data-testid="pack-file-input"
         @change="onInputChange"
       />
-      <div class="drop-icon" aria-hidden="true">⬆</div>
+      <div class="drop-icon" aria-hidden="true">
+        <Icon name="upload" :size="18" />
+      </div>
       <p class="drop-title">{{ t('publish.dropTitle') }}</p>
       <p class="drop-hint">{{ t('publish.dropHint') }}</p>
-      <span class="btn btn-sm">
+      <UiButton size="sm" variant="secondary" @click.stop="openPicker">
         {{ hasPack ? t('publish.replaceFile') : t('publish.chooseFile') }}
-      </span>
+      </UiButton>
     </div>
     <p v-if="localError" class="alert alert-error" role="alert">{{ localError }}</p>
   </div>
@@ -125,7 +128,7 @@ function openPicker() {
   border: 1.5px dashed var(--border-strong);
   background: var(--bg-soft);
   cursor: pointer;
-  transition: border-color 140ms var(--ease), background 140ms var(--ease);
+  transition: border-color 0.15s var(--ease), background-color 0.15s var(--ease);
 }
 
 .dropzone.compact {
@@ -146,7 +149,6 @@ function openPicker() {
   place-items: center;
   background: var(--surface);
   border: 1px solid var(--border);
-  font-size: 16px;
   color: var(--brand-text);
 }
 

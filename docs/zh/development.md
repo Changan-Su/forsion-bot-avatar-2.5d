@@ -10,7 +10,9 @@
 | `packages/vue` | `@bot-avatar/vue` | Vue 3 封装 |
 | `packages/react` | `@bot-avatar/react` | React 封装 |
 | `packages/maker` | `@bot-avatar/maker` | 拆层（分层 SVG 或两张图变成头像包）、提示词、保存头像的存储 |
+| `packages/ui` | `@bot-avatar/ui`（私有） | 内部共享设计 Token、基础样式、主题 composable、图标与 Vue UI 组件（供 Playground 与 Gallery 共用） |
 | `apps/playground` | — | 网站：Vite + Vue 3 + TS，包含首页、文档和制作头像三个部分 |
+| `apps/gallery` | `bot-avatar-gallery`（私有） | 社区角色画廊：Cloudflare Workers + Hono + D1 后端与 `apps/gallery/web` Vue 3 前端 |
 | `tools/` | — | 素材处理脚本和检查页 |
 | `assets/` | — | Rin 的各层，以及生成的原始图片 |
 
@@ -18,14 +20,18 @@
 
 ```sh
 pnpm install
-pnpm dev        # 打开网站 http://127.0.0.1:5173
-pnpm build      # 构建到 apps/playground/dist（静态站，hash 路由，可放在任意子路径）
-pnpm typecheck
+pnpm dev              # 打开 playground 网站 http://127.0.0.1:5173
+pnpm build            # 构建 playground 到 apps/playground/dist（静态站，hash 路由，可放在任意子路径）
+pnpm dev:gallery      # 启动社区后端 Worker + D1（http://127.0.0.1:8787，配置见 apps/gallery/README.md）
+pnpm dev:gallery:web  # 启动社区前端 Vite HMR（http://127.0.0.1:5174，代理 /api 到 127.0.0.1:8787）
+pnpm build:gallery    # 构建社区前端到 apps/gallery/dist
+pnpm test:gallery     # 运行社区 workerd + D1 + SPA 与前端单测
+pnpm typecheck        # 检查 @bot-avatar/ui、playground 和 gallery（含 Worker 与 web）
 ```
 
 网站用的是 ES module，需要通过 http 打开（`pnpm dev` 或 `vite preview`），不能直接双击 `file://`。`tools/` 里的检查页是普通 script，可以直接用 `file://`。
 
-playground 的「发布到社区」和 `#/import?pack=…` 要和社区（另一个站点）打交道。社区地址由构建时的 `VITE_GALLERY_ORIGIN` 指定（`VITE_GALLERY_ORIGIN=http://127.0.0.1:8787 pnpm dev`），社区上线前默认值只是占位；开发服务器另外接受本地 `wrangler dev` 起的社区（`http://localhost:8787` / `http://127.0.0.1:8787`）上的头像包。代码在 `apps/playground/src/lib/gallery.ts`，说明见[从社区导入](maker.md#从社区导入)。
+playground 的「发布到社区」和 `#/import?pack=…` 与同仓库的社区应用 `apps/gallery` 对接。社区地址由构建时的 `VITE_GALLERY_ORIGIN` 指定（`VITE_GALLERY_ORIGIN=http://127.0.0.1:8787 pnpm dev`），社区上线前默认值只是占位；开发服务器另外接受本地 `pnpm dev:gallery`（`http://localhost:8787` / `http://127.0.0.1:8787`）上的头像包。对接代码在 `apps/playground/src/lib/gallery.ts`，说明见[从社区导入](maker.md#从社区导入)，社区 D1 迁移、`ADMIN_GITHUB_IDS` 与部署流程见 `apps/gallery/README.md`。
 
 ## 重新生成 Rin 的素材
 

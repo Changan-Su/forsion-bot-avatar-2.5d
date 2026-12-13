@@ -1,11 +1,12 @@
 <script setup lang="ts">
 import { ref } from 'vue';
 import { useRoute, useRouter } from 'vue-router';
+import { Icon, LangSwitch, ThemeToggle, UiBadge, UiButton } from '@bot-avatar/ui';
 import DevLoginModal from '@dev-login';
-import { theme, toggleTheme } from '@/composables/theme';
+import SiteLogo from '@/components/SiteLogo.vue';
 import { PLAYGROUND_ORIGIN } from '@/config';
 import { t, toggleLocale } from '@/i18n';
-import { authLoaded, getLoginUrl, isAdmin, signOut, user } from '@/stores/auth';
+import { authLoaded, getLoginUrl, isAdmin, isBanned, signOut, user } from '@/stores/auth';
 
 const showDevAuth = Boolean(DevLoginModal) && __IS_DEV_SERVER__;
 
@@ -36,59 +37,41 @@ function closeMenu() {
 
 <template>
   <header class="site-header">
-    <div class="container header-inner">
+    <div class="inner">
       <div class="left">
-        <RouterLink to="/" class="brand" @click="closeMenu">
-          <span class="brand-mark" aria-hidden="true">
-            <svg width="20" height="20" viewBox="0 0 24 24" fill="none">
-              <circle cx="12" cy="12" r="9.5" stroke="currentColor" stroke-width="2" />
-              <circle cx="9" cy="10.5" r="1.5" fill="currentColor" />
-              <circle cx="15" cy="10.5" r="1.5" fill="currentColor" />
-              <path d="M8.5 15c1.1 1.2 2.2 1.7 3.5 1.7s2.4-.5 3.5-1.7" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" />
-            </svg>
-          </span>
-          <span class="brand-text">{{ t('site.title') }}</span>
-        </RouterLink>
+        <SiteLogo @click="closeMenu" />
 
         <nav class="nav desktop-nav" :aria-label="t('site.title')">
-          <RouterLink to="/" class="nav-link" :class="{ active: route.path === '/' }">
+          <RouterLink to="/" class="nav-link" :class="{ on: route.path === '/' }">
             {{ t('site.navExplore') }}
           </RouterLink>
-          <RouterLink to="/publish" class="nav-link" :class="{ active: route.path === '/publish' }">
+          <RouterLink to="/publish" class="nav-link" :class="{ on: route.path === '/publish' }">
             {{ t('site.navPublish') }}
           </RouterLink>
-          <RouterLink v-if="user" to="/me" class="nav-link" :class="{ active: route.path === '/me' }">
+          <RouterLink v-if="user" to="/me" class="nav-link" :class="{ on: route.path === '/me' }">
             {{ t('site.navMe') }}
           </RouterLink>
-          <RouterLink v-if="isAdmin" to="/admin" class="nav-link" :class="{ active: route.path === '/admin' }">
+          <RouterLink v-if="isAdmin" to="/admin" class="nav-link" :class="{ on: route.path === '/admin' }">
             {{ t('site.navAdmin') }}
           </RouterLink>
-          <a :href="PLAYGROUND_ORIGIN" target="_blank" rel="noopener" class="nav-link nav-ext">
-            {{ t('site.navPlayground') }}
-            <span aria-hidden="true">↗</span>
+          <a :href="PLAYGROUND_ORIGIN" target="_blank" rel="noopener noreferrer" class="nav-link nav-ext">
+            <span>{{ t('site.navPlayground') }}</span>
+            <Icon name="external-link" :size="13" />
           </a>
         </nav>
       </div>
 
-      <div class="right">
-        <button
-          type="button"
-          class="btn btn-ghost btn-sm icon-btn"
-          :title="theme === 'dark' ? t('site.themeLight') : t('site.themeDark')"
-          :aria-label="theme === 'dark' ? t('site.themeLight') : t('site.themeDark')"
-          @click="toggleTheme"
-        >
-          <span aria-hidden="true">{{ theme === 'dark' ? '☀' : '☾' }}</span>
-        </button>
-
-        <button
-          type="button"
-          class="btn btn-ghost btn-sm lang-btn"
+      <div class="tools">
+        <LangSwitch
+          :label="t('site.switchLang')"
+          :title="t('site.language')"
           data-testid="lang-toggle"
-          @click="toggleLocale"
-        >
-          {{ t('site.switchLang') }}
-        </button>
+          @toggle="toggleLocale"
+        />
+        <ThemeToggle
+          :to-light-label="t('site.themeLight')"
+          :to-dark-label="t('site.themeDark')"
+        />
 
         <div v-if="authLoaded" class="auth-area desktop-auth">
           <template v-if="user">
@@ -98,81 +81,94 @@ function closeMenu() {
                 :src="user.avatarUrl"
                 :alt="user.login"
                 class="user-avatar"
-                width="24"
-                height="24"
+                width="22"
+                height="22"
               />
               <span v-else class="user-avatar placeholder" aria-hidden="true">
                 {{ user.login.slice(0, 1).toUpperCase() }}
               </span>
               <span class="user-login">{{ user.login }}</span>
+              <UiBadge v-if="isBanned" tone="danger">{{ t('common.banned') }}</UiBadge>
             </RouterLink>
-            <button
-              type="button"
-              class="btn btn-sm"
+            <UiButton
+              size="sm"
+              variant="secondary"
               :disabled="signingOut"
               @click="handleSignOut"
             >
               {{ t('site.signOut') }}
-            </button>
+            </UiButton>
           </template>
           <template v-else>
-            <button
+            <UiButton
               v-if="showDevAuth"
-              type="button"
-              class="btn btn-sm"
+              size="sm"
+              variant="secondary"
               data-testid="dev-signin-btn"
               @click="devModalOpen = true"
             >
               {{ t('site.devSignIn') }}
-            </button>
-            <a :href="getLoginUrl()" class="btn btn-primary btn-sm">
+            </UiButton>
+            <UiButton :href="getLoginUrl()" size="sm" variant="primary" icon="github">
               {{ t('site.signIn') }}
-            </a>
+            </UiButton>
           </template>
         </div>
 
         <button
           type="button"
-          class="btn btn-ghost btn-sm mobile-menu-btn"
+          class="icon-btn mobile-menu-btn"
           :aria-expanded="menuOpen"
           aria-label="Menu"
           @click="menuOpen = !menuOpen"
         >
-          {{ menuOpen ? '✕' : '☰' }}
+          <Icon :name="menuOpen ? 'x' : 'menu'" :size="18" />
         </button>
       </div>
     </div>
 
     <div v-if="menuOpen" class="mobile-drawer">
       <div class="container drawer-inner">
-        <RouterLink to="/" class="drawer-link" @click="closeMenu">{{ t('site.navExplore') }}</RouterLink>
-        <RouterLink to="/publish" class="drawer-link" @click="closeMenu">{{ t('site.navPublish') }}</RouterLink>
-        <RouterLink v-if="user" to="/me" class="drawer-link" @click="closeMenu">{{ t('site.navMe') }}</RouterLink>
-        <RouterLink v-if="isAdmin" to="/admin" class="drawer-link" @click="closeMenu">{{ t('site.navAdmin') }}</RouterLink>
-        <a :href="PLAYGROUND_ORIGIN" target="_blank" rel="noopener" class="drawer-link" @click="closeMenu">
-          {{ t('site.navPlayground') }} ↗
+        <RouterLink to="/" class="drawer-link" :class="{ on: route.path === '/' }" @click="closeMenu">
+          {{ t('site.navExplore') }}
+        </RouterLink>
+        <RouterLink to="/publish" class="drawer-link" :class="{ on: route.path === '/publish' }" @click="closeMenu">
+          {{ t('site.navPublish') }}
+        </RouterLink>
+        <RouterLink v-if="user" to="/me" class="drawer-link" :class="{ on: route.path === '/me' }" @click="closeMenu">
+          {{ t('site.navMe') }}
+        </RouterLink>
+        <RouterLink v-if="isAdmin" to="/admin" class="drawer-link" :class="{ on: route.path === '/admin' }" @click="closeMenu">
+          {{ t('site.navAdmin') }}
+        </RouterLink>
+        <a :href="PLAYGROUND_ORIGIN" target="_blank" rel="noopener noreferrer" class="drawer-link nav-ext" @click="closeMenu">
+          <span>{{ t('site.navPlayground') }}</span>
+          <Icon name="external-link" :size="14" />
         </a>
         <div class="drawer-sep" />
         <template v-if="user">
           <div class="drawer-user">
-            <img v-if="user.avatarUrl" :src="user.avatarUrl" :alt="user.login" class="user-avatar" width="26" height="26" />
+            <img v-if="user.avatarUrl" :src="user.avatarUrl" :alt="user.login" class="user-avatar" width="24" height="24" />
             <span v-else class="user-avatar placeholder">{{ user.login.slice(0, 1).toUpperCase() }}</span>
             <span>@{{ user.login }}</span>
+            <UiBadge v-if="isBanned" tone="danger">{{ t('common.banned') }}</UiBadge>
           </div>
-          <button type="button" class="btn" :disabled="signingOut" @click="handleSignOut">
+          <UiButton variant="secondary" block :disabled="signingOut" @click="handleSignOut">
             {{ t('site.signOut') }}
-          </button>
+          </UiButton>
         </template>
         <template v-else>
-          <a :href="getLoginUrl()" class="btn btn-primary" @click="closeMenu">{{ t('site.signIn') }}</a>
-          <button
+          <UiButton :href="getLoginUrl()" variant="primary" icon="github" block @click="closeMenu">
+            {{ t('site.signIn') }}
+          </UiButton>
+          <UiButton
             v-if="showDevAuth"
-            type="button"
-            class="btn"
+            variant="secondary"
+            block
             @click="() => { closeMenu(); devModalOpen = true; }"
           >
             {{ t('site.devSignIn') }}
-          </button>
+          </UiButton>
         </template>
       </div>
     </div>
@@ -185,46 +181,29 @@ function closeMenu() {
 .site-header {
   position: sticky;
   top: 0;
-  z-index: 40;
+  z-index: 50;
+  height: var(--header-h);
   background: var(--header-bg);
-  backdrop-filter: blur(12px);
+  backdrop-filter: saturate(1.6) blur(14px);
+  -webkit-backdrop-filter: saturate(1.6) blur(14px);
   border-bottom: 1px solid var(--border);
 }
 
-.header-inner {
-  height: var(--header-h);
+.inner {
+  height: 100%;
+  max-width: var(--page-w);
+  margin: 0 auto;
+  padding: 0 var(--gutter);
   display: flex;
   align-items: center;
-  justify-content: space-between;
-  gap: 16px;
+  gap: 28px;
 }
 
 .left {
   display: flex;
   align-items: center;
-  gap: 24px;
+  gap: 28px;
   min-width: 0;
-}
-
-.brand {
-  display: inline-flex;
-  align-items: center;
-  gap: 9px;
-  font-weight: 700;
-  font-size: 16px;
-  letter-spacing: -0.015em;
-  white-space: nowrap;
-}
-
-.brand-mark {
-  display: grid;
-  place-items: center;
-  width: 32px;
-  height: 32px;
-  border-radius: 10px;
-  background: var(--brand-soft);
-  color: var(--brand-text);
-  border: 1px solid var(--brand-line);
 }
 
 .nav {
@@ -234,63 +213,57 @@ function closeMenu() {
 }
 
 .nav-link {
-  padding: 6px 11px;
+  white-space: nowrap;
+  padding: 6px 10px;
   border-radius: var(--radius-sm);
   font-size: 14px;
-  font-weight: 500;
+  font-weight: 550;
   color: var(--text-2);
-  transition: background 140ms var(--ease), color 140ms var(--ease);
+  transition: color 0.15s, background-color 0.15s;
 }
 
 .nav-link:hover {
-  background: var(--surface-2);
   color: var(--text);
+  background: var(--surface-2);
 }
 
-.nav-link.active {
-  background: var(--brand-soft);
-  color: var(--brand-text);
+.nav-link.on {
+  color: var(--text);
 }
 
 .nav-ext {
   display: inline-flex;
   align-items: center;
-  gap: 4px;
+  gap: 5px;
 }
 
-.right {
+.tools {
+  margin-left: auto;
   display: flex;
   align-items: center;
-  gap: 8px;
-}
-
-.icon-btn {
-  width: 34px;
-  padding: 0;
-  font-size: 15px;
-}
-
-.lang-btn {
-  font-weight: 600;
-  min-width: 44px;
+  gap: 4px;
 }
 
 .auth-area {
   display: flex;
   align-items: center;
   gap: 8px;
+  margin-left: 6px;
 }
 
 .user-pill {
   display: inline-flex;
   align-items: center;
   gap: 7px;
-  padding: 3px 10px 3px 4px;
+  height: 30px;
+  padding: 0 10px 0 4px;
   border-radius: 999px;
   border: 1px solid var(--border);
   background: var(--surface);
-  font-size: 13.5px;
-  font-weight: 500;
+  font-size: 13px;
+  font-weight: 550;
+  color: var(--text);
+  transition: border-color 0.15s, background-color 0.15s;
 }
 
 .user-pill:hover {
@@ -299,10 +272,11 @@ function closeMenu() {
 }
 
 .user-avatar {
-  width: 24px;
-  height: 24px;
+  width: 22px;
+  height: 22px;
   border-radius: 50%;
   object-fit: cover;
+  flex: none;
 }
 
 .user-avatar.placeholder {
@@ -310,22 +284,37 @@ function closeMenu() {
   place-items: center;
   background: var(--brand-soft);
   color: var(--brand-text);
-  font-size: 12px;
+  font-size: 11px;
   font-weight: 700;
 }
 
 .user-login {
-  max-width: 130px;
+  max-width: 120px;
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
 }
 
+.icon-btn {
+  width: 36px;
+  height: 36px;
+  display: grid;
+  place-items: center;
+  border-radius: var(--radius-sm);
+  border: 0;
+  background: transparent;
+  color: var(--text-2);
+  cursor: pointer;
+  transition: background-color 0.15s, color 0.15s;
+}
+
+.icon-btn:hover {
+  background: var(--surface-2);
+  color: var(--text);
+}
+
 .mobile-menu-btn {
   display: none;
-  width: 34px;
-  padding: 0;
-  font-size: 16px;
 }
 
 .mobile-drawer {
@@ -333,6 +322,7 @@ function closeMenu() {
   border-top: 1px solid var(--border);
   background: var(--surface);
   padding: 14px 0 18px;
+  box-shadow: var(--shadow);
 }
 
 .drawer-inner {
@@ -343,12 +333,15 @@ function closeMenu() {
 .drawer-link {
   padding: 9px 10px;
   border-radius: var(--radius-sm);
-  font-size: 15px;
-  font-weight: 500;
-  color: var(--text);
+  font-size: 14.5px;
+  font-weight: 550;
+  color: var(--text-2);
+  transition: background-color 0.15s, color 0.15s;
 }
 
-.drawer-link:hover {
+.drawer-link:hover,
+.drawer-link.on {
+  color: var(--text);
   background: var(--surface-2);
 }
 
@@ -361,22 +354,40 @@ function closeMenu() {
 .drawer-user {
   display: flex;
   align-items: center;
-  gap: 9px;
+  gap: 8px;
   padding: 6px 4px;
   font-weight: 600;
   font-size: 14px;
 }
 
-@media (max-width: 820px) {
+@media (max-width: 860px) {
+  .inner,
+  .left {
+    gap: 14px;
+  }
   .desktop-nav,
   .desktop-auth {
     display: none;
   }
   .mobile-menu-btn {
-    display: inline-flex;
+    display: grid;
   }
   .mobile-drawer {
     display: block;
+  }
+}
+
+@media (max-width: 440px) {
+  .inner {
+    gap: 8px;
+  }
+  .tools :deep(.lang span) {
+    display: none;
+  }
+  .tools :deep(.lang) {
+    width: 36px;
+    padding: 0;
+    justify-content: center;
   }
 }
 </style>

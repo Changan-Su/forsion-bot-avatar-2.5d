@@ -10,6 +10,7 @@
   },
   "dependencies": {
     "@bot-avatar/core": "workspace:*",
+    "@bot-avatar/ui": "workspace:*",
     "vue": "^3.5.0",
     "vue-router": "^4.5.0"
   },

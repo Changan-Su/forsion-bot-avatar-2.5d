@@ -1,4 +1,6 @@
 <script setup lang="ts">
+import { Icon } from '@bot-avatar/ui';
+import SiteLogo from '@/components/SiteLogo.vue';
 import { PLAYGROUND_ORIGIN } from '@/config';
 import { t } from '@/i18n';
 </script>
@@ -7,13 +9,14 @@ import { t } from '@/i18n';
   <footer class="site-footer">
     <div class="container footer-inner">
       <div class="footer-brand">
-        <strong>{{ t('site.title') }}</strong>
-        <span class="footer-note">{{ t('site.footerNote') }}</span>
+        <SiteLogo />
+        <p class="footer-note">{{ t('site.footerNote') }}</p>
       </div>
       <div class="footer-links">
         <RouterLink to="/rules" class="footer-link">{{ t('site.footerRules') }}</RouterLink>
-        <a :href="PLAYGROUND_ORIGIN" target="_blank" rel="noopener" class="footer-link">
-          {{ t('site.footerPlayground') }} ↗
+        <a :href="PLAYGROUND_ORIGIN" target="_blank" rel="noopener noreferrer" class="footer-link ext">
+          <span>{{ t('site.footerPlayground') }}</span>
+          <Icon name="external-link" :size="13" />
         </a>
       </div>
     </div>
@@ -22,10 +25,10 @@ import { t } from '@/i18n';
 
 <style scoped>
 .site-footer {
-  margin-top: auto;
+  margin-top: 40px;
   border-top: 1px solid var(--border);
   background: var(--bg-soft);
-  padding: 26px 0;
+  padding: 32px 0 36px;
 }
 
 .footer-inner {
@@ -33,36 +36,39 @@ import { t } from '@/i18n';
   flex-wrap: wrap;
   align-items: center;
   justify-content: space-between;
-  gap: 14px;
+  gap: 18px;
 }
 
 .footer-brand {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: baseline;
-  gap: 10px;
-  font-size: 14px;
+  display: grid;
+  gap: 8px;
 }
 
 .footer-note {
   color: var(--text-2);
-  font-size: 13.5px;
+  font-size: 14px;
 }
 
 .footer-links {
   display: flex;
   flex-wrap: wrap;
   align-items: center;
-  gap: 18px;
-  font-size: 13.5px;
+  gap: 20px;
+  font-size: 14px;
 }
 
 .footer-link {
   color: var(--text-2);
-  transition: color 140ms var(--ease);
+  transition: color 0.15s var(--ease);
 }
 
 .footer-link:hover {
   color: var(--brand-text);
+}
+
+.ext {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
 }
 </style>

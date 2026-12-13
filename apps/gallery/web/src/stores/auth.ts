@@ -9,6 +9,8 @@ export const authLoaded = ref(false);
 export const authLoading = ref(false);
 export const isSignedIn = computed(() => user.value !== null);
 export const isAdmin = computed(() => user.value?.isAdmin === true);
+export const isBanned = computed(() => user.value?.banned === true);
+export const banReason = computed(() => user.value?.banReason ?? null);
 
 let inflight: Promise<AuthUser | null> | null = null;
 

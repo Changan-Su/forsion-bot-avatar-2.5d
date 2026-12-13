@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import { UiButton } from '@bot-avatar/ui';
 import { computed, ref } from 'vue';
 import { locale, t } from '@/i18n';
 import { devSignIn } from '@/lib/dev-auth';
@@ -54,7 +55,14 @@ async function submit() {
     <div class="modal-panel">
       <div class="modal-head">
         <h2>{{ copy.title }}</h2>
-        <button type="button" class="btn btn-ghost btn-sm" @click="emit('close')">✕</button>
+        <UiButton
+          variant="ghost"
+          size="sm"
+          icon="x"
+          class="close-btn"
+          :aria-label="t('common.close')"
+          @click="emit('close')"
+        />
       </div>
       <p class="desc">{{ copy.desc }}</p>
       <form class="form" @submit.prevent="submit">
@@ -73,10 +81,10 @@ async function submit() {
         <p class="hint">{{ copy.hint }}</p>
         <p v-if="error" class="alert alert-error" role="alert">{{ error }}</p>
         <div class="actions">
-          <button type="button" class="btn" @click="emit('close')">{{ t('common.cancel') }}</button>
-          <button type="submit" class="btn btn-primary" :disabled="submitting">
+          <UiButton variant="secondary" @click="emit('close')">{{ t('common.cancel') }}</UiButton>
+          <UiButton type="submit" variant="primary" :disabled="submitting">
             {{ submitting ? copy.signingIn : copy.submit }}
-          </button>
+          </UiButton>
         </div>
       </form>
     </div>
@@ -90,25 +98,35 @@ async function submit() {
   justify-content: space-between;
   gap: 12px;
 }
+
 .modal-head h2 {
   font-size: 18px;
-  font-weight: 700;
+  font-weight: 680;
 }
+
+.close-btn {
+  width: 30px;
+  padding: 0;
+}
+
 .desc,
 .hint {
   font-size: 13.5px;
   color: var(--text-2);
 }
+
 .form {
   display: grid;
   gap: 14px;
 }
+
 .field {
   display: grid;
   gap: 6px;
   font-size: 13.5px;
-  font-weight: 500;
+  font-weight: 550;
 }
+
 .actions {
   display: flex;
   justify-content: flex-end;

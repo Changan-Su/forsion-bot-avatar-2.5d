@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import { Icon, SegmentedControl, UiButton, UiCard } from '@bot-avatar/ui';
 import { computed, onMounted, ref, watch } from 'vue';
 import { useRoute, useRouter } from 'vue-router';
 import type { AvatarSummary, SortOrder } from '@shared/types';
@@ -22,6 +23,18 @@ const queryQ = computed(() => (typeof route.query.q === 'string' ? route.query.q
 const queryTag = computed(() => (typeof route.query.tag === 'string' ? route.query.tag.trim() : ''));
 const queryAuthor = computed(() => (typeof route.query.author === 'string' ? route.query.author.trim() : ''));
 const querySort = computed<SortOrder>(() => (route.query.sort === 'popular' ? 'popular' : 'new'));
+
+const sortOptions = computed<{ value: SortOrder; label: string }[]>(() => [
+  { value: 'new', label: t('home.sortNew') },
+  { value: 'popular', label: t('home.sortPopular') },
+]);
+
+const sortModel = computed<SortOrder>({
+  get: () => querySort.value,
+  set: (next) => {
+    if (next !== querySort.value) selectSort(next);
+  },
+});
 
 const hasActiveFilters = computed(
   () => Boolean(queryQ.value || queryTag.value || queryAuthor.value || querySort.value !== 'new'),
@@ -149,9 +162,9 @@ onMounted(() => {
         <h1>{{ t('home.heroTitle') }}</h1>
         <p>{{ t('home.heroSubtitle') }}</p>
       </div>
-      <RouterLink to="/publish" class="btn btn-primary hero-cta">
-        + {{ t('home.publishCta') }}
-      </RouterLink>
+      <UiButton to="/publish" variant="primary" icon="plus" class="hero-cta">
+        {{ t('home.publishCta') }}
+      </UiButton>
     </section>
 
     <section class="controls">
@@ -163,27 +176,16 @@ onMounted(() => {
           :placeholder="t('home.searchPlaceholder')"
           :aria-label="t('home.searchPlaceholder')"
         />
-        <button type="submit" class="btn">{{ t('home.searchButton') }}</button>
+        <UiButton type="submit" variant="secondary" icon="search">
+          {{ t('home.searchButton') }}
+        </UiButton>
       </form>
 
-      <div class="sort-group" role="group" aria-label="Sort">
-        <button
-          type="button"
-          class="sort-btn"
-          :class="{ active: querySort === 'new' }"
-          @click="selectSort('new')"
-        >
-          {{ t('home.sortNew') }}
-        </button>
-        <button
-          type="button"
-          class="sort-btn"
-          :class="{ active: querySort === 'popular' }"
-          @click="selectSort('popular')"
-        >
-          {{ t('home.sortPopular') }}
-        </button>
-      </div>
+      <SegmentedControl
+        v-model="sortModel"
+        :options="sortOptions"
+        :label="t('home.sortLabel')"
+      />
     </section>
 
     <section v-if="displayTags.length || queryAuthor || hasActiveFilters" class="filter-bar">
@@ -211,46 +213,48 @@ onMounted(() => {
 
       <div v-if="queryAuthor || hasActiveFilters" class="active-bar">
         <span v-if="queryAuthor" class="tag-chip active">
-          {{ t('home.filterByAuthor', { author: queryAuthor }) }}
+          <span>{{ t('home.filterByAuthor', { author: queryAuthor }) }}</span>
           <button
             type="button"
             class="chip-x"
             aria-label="Clear author filter"
             @click="updateQuery({ author: undefined })"
           >
-            ✕
+            <Icon name="x" :size="12" />
           </button>
         </span>
-        <button v-if="hasActiveFilters" type="button" class="btn btn-ghost btn-sm" @click="clearFilters">
+        <UiButton v-if="hasActiveFilters" variant="ghost" size="sm" @click="clearFilters">
           {{ t('home.clearFilters') }}
-        </button>
+        </UiButton>
       </div>
     </section>
 
     <section v-if="loading" class="grid" aria-busy="true">
-      <div v-for="n in 8" :key="n" class="card skeleton-card">
+      <UiCard v-for="n in 8" :key="n" pad="none" class="skeleton-card">
         <div class="skeleton-thumb" />
         <div class="skeleton-meta">
           <div class="skeleton-line w-70" />
           <div class="skeleton-line w-45" />
         </div>
-      </div>
+      </UiCard>
     </section>
 
     <section v-else-if="error && !items.length" class="empty-state" role="alert">
       <h2>{{ t('home.errorTitle') }}</h2>
       <p>{{ error }}</p>
-      <button type="button" class="btn btn-primary" @click="loadAvatars">{{ t('common.retry') }}</button>
+      <UiButton variant="primary" @click="loadAvatars">{{ t('common.retry') }}</UiButton>
     </section>
 
     <section v-else-if="!items.length" class="empty-state">
       <h2>{{ t('home.emptyTitle') }}</h2>
       <p>{{ hasActiveFilters ? t('home.emptyDesc') : t('home.emptyDefaultDesc') }}</p>
       <div class="empty-actions">
-        <button v-if="hasActiveFilters" type="button" class="btn" @click="clearFilters">
+        <UiButton v-if="hasActiveFilters" variant="secondary" @click="clearFilters">
           {{ t('home.clearFilters') }}
-        </button>
-        <RouterLink to="/publish" class="btn btn-primary">{{ t('home.publishCta') }}</RouterLink>
+        </UiButton>
+        <UiButton to="/publish" variant="primary" icon="plus">
+          {{ t('home.publishCta') }}
+        </UiButton>
       </div>
     </section>
 
@@ -262,9 +266,9 @@ onMounted(() => {
       <p v-if="error" class="alert alert-error load-more-err" role="alert">{{ error }}</p>
 
       <div v-if="nextCursor" class="pager">
-        <button type="button" class="btn" :disabled="loadingMore" @click="loadMore">
+        <UiButton variant="secondary" :disabled="loadingMore" @click="loadMore">
           {{ loadingMore ? t('common.loadingMore') : t('common.loadMore') }}
-        </button>
+        </UiButton>
       </div>
     </template>
   </div>
@@ -294,9 +298,9 @@ onMounted(() => {
 
 .hero h1 {
   font-size: clamp(24px, 3.6vw, 34px);
-  font-weight: 800;
+  font-weight: 720;
   letter-spacing: -0.025em;
-  line-height: 1.15;
+  line-height: 1.2;
 }
 
 .hero p {
@@ -323,32 +327,6 @@ onMounted(() => {
   min-width: 0;
 }
 
-.sort-group {
-  display: inline-flex;
-  padding: 3px;
-  border-radius: var(--radius-sm);
-  border: 1px solid var(--border);
-  background: var(--surface-2);
-}
-
-.sort-btn {
-  border: none;
-  background: transparent;
-  padding: 6px 14px;
-  border-radius: 6px;
-  font-size: 13.5px;
-  font-weight: 500;
-  color: var(--text-2);
-  transition: background 140ms var(--ease), color 140ms var(--ease);
-}
-
-.sort-btn.active {
-  background: var(--surface);
-  color: var(--text);
-  font-weight: 600;
-  box-shadow: var(--shadow-sm);
-}
-
 .filter-bar {
   display: grid;
   gap: 10px;
@@ -373,11 +351,13 @@ onMounted(() => {
 }
 
 .chip-x {
+  display: inline-grid;
+  place-items: center;
   border: none;
   background: transparent;
-  padding: 0 2px;
-  font-size: 11px;
-  line-height: 1;
+  color: inherit;
+  padding: 2px;
+  cursor: pointer;
 }
 
 .grid {

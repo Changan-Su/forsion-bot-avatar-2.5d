@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import { UiButton } from '@bot-avatar/ui';
 import { t } from '@/i18n';
 </script>
 
@@ -7,7 +8,7 @@ import { t } from '@/i18n';
     <div class="empty-state">
       <h1>{{ t('notFound.title') }}</h1>
       <p>{{ t('notFound.desc') }}</p>
-      <RouterLink to="/" class="btn btn-primary">{{ t('common.backHome') }}</RouterLink>
+      <UiButton to="/" variant="primary">{{ t('common.backHome') }}</UiButton>
     </div>
   </div>
 </template>

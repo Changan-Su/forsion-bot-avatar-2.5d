@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import { Icon, UiBadge, UiButton, UiCard } from '@bot-avatar/ui';
 import { computed, ref, watch } from 'vue';
 import { useRoute, useRouter } from 'vue-router';
 import type { AvatarDetail } from '@shared/types';
@@ -8,7 +9,8 @@ import ReportModal from '@/components/ReportModal.vue';
 import { buildPlaygroundImportUrl } from '@/config';
 import { formatBytes, formatDate, t } from '@/i18n';
 import { ApiClientError, api } from '@/lib/api';
-import { getLoginUrl, isSignedIn, user } from '@/stores/auth';
+import { avatarStatusTone } from '@/lib/status';
+import { banReason, getLoginUrl, isAdmin, isBanned, isSignedIn, user } from '@/stores/auth';
 
 const route = useRoute();
 const router = useRouter();
@@ -36,6 +38,19 @@ const downloadFilename = computed(() => {
   const safe = raw.replace(/[\\/:*?"<>|]+/g, '-').trim() || 'avatar';
   return `${safe}.json`;
 });
+
+const canEditMine = computed(
+  () => Boolean(detail.value?.isMine && detail.value.status === 'published' && !isBanned.value),
+);
+
+const canDeleteMine = computed(
+  () =>
+    Boolean(
+      detail.value?.isMine &&
+        !isBanned.value &&
+        (detail.value.status === 'published' || isAdmin.value),
+    ),
+);
 
 let seq = 0;
 
@@ -77,6 +92,10 @@ async function toggleLike() {
     authPrompt.value = t('detail.likeSignInHint');
     return;
   }
+  if (isBanned.value) {
+    error.value = t('detail.bannedActionHint');
+    return;
+  }
   authPrompt.value = '';
   likeBusy.value = true;
   try {
@@ -104,6 +123,10 @@ function openReport() {
     authPrompt.value = t('detail.reportSignInRequired');
     return;
   }
+  if (isBanned.value) {
+    error.value = t('detail.bannedActionHint');
+    return;
+  }
   authPrompt.value = '';
   reportOpen.value = true;
 }
@@ -127,7 +150,19 @@ async function confirmDelete() {
 <template>
   <div class="container page">
     <div class="crumb">
-      <RouterLink to="/" class="back-link">← {{ t('detail.backToList') }}</RouterLink>
+      <RouterLink to="/" class="back-link">
+        <Icon name="arrow-left" :size="15" />
+        <span>{{ t('detail.backToList') }}</span>
+      </RouterLink>
+    </div>
+
+    <div v-if="isBanned" class="alert alert-error ban-banner" role="alert" data-testid="banned-banner">
+      <Icon name="ban" :size="18" class="ban-icon" />
+      <div class="ban-copy">
+        <strong>{{ t('common.accountBannedTitle') }}</strong>
+        <p>{{ t('common.accountBannedDesc') }}</p>
+        <p v-if="banReason">{{ t('common.accountBannedReason', { reason: banReason }) }}</p>
+      </div>
     </div>
 
     <div v-if="loading" class="loading-box">
@@ -138,32 +173,32 @@ async function confirmDelete() {
     <div v-else-if="notFound" class="empty-state">
       <h1>{{ t('detail.notFoundTitle') }}</h1>
       <p>{{ t('detail.notFoundDesc') }}</p>
-      <RouterLink to="/" class="btn btn-primary">{{ t('common.backHome') }}</RouterLink>
+      <UiButton to="/" variant="primary">{{ t('common.backHome') }}</UiButton>
     </div>
 
     <div v-else-if="error && !detail" class="empty-state" role="alert">
       <h2>{{ t('common.unknownError') }}</h2>
       <p>{{ error }}</p>
-      <button type="button" class="btn btn-primary" @click="load">{{ t('common.retry') }}</button>
+      <UiButton variant="primary" @click="load">{{ t('common.retry') }}</UiButton>
     </div>
 
     <template v-else-if="detail">
-      <div v-if="detail.status === 'hidden'" class="alert alert-warn" role="status">
+      <div v-if="detail.status === 'hidden'" class="alert alert-warn" role="status" data-testid="status-banner-hidden">
         {{ t('detail.statusBannerHidden') }}
       </div>
-      <div v-else-if="detail.status === 'removed'" class="alert alert-error" role="status">
+      <div v-else-if="detail.status === 'removed'" class="alert alert-error" role="status" data-testid="status-banner-removed">
         {{ t('detail.statusBannerRemoved') }}
       </div>
 
       <div class="layout">
         <AvatarPreview :pack-url="detail.packUrl" :hint="t('detail.moveHint')" />
 
-        <div class="info card">
+        <UiCard pad="md" class="info">
           <div class="title-row">
             <h1>{{ detail.name }}</h1>
-            <span v-if="detail.status !== 'published'" class="badge" :class="`badge-${detail.status}`">
+            <UiBadge v-if="detail.status !== 'published'" :tone="avatarStatusTone(detail.status)">
               {{ t(`common.status.${detail.status}`) }}
-            </span>
+            </UiBadge>
           </div>
 
           <div class="author-row">
@@ -217,76 +252,81 @@ async function confirmDelete() {
           </dl>
 
           <div class="primary-actions">
-            <a
+            <UiButton
               v-if="detail.status === 'published'"
               :href="importHref"
               target="_blank"
-              rel="noopener"
-              class="btn btn-primary"
+              rel="noopener noreferrer"
+              variant="primary"
+              icon-right="external-link"
               data-testid="import-playground-btn"
             >
-              {{ t('detail.importPlayground') }} ↗
-            </a>
-            <a
+              {{ t('detail.importPlayground') }}
+            </UiButton>
+            <UiButton
               :href="detail.packUrl"
               :download="downloadFilename"
-              class="btn"
+              variant="secondary"
+              icon="download"
               data-testid="download-json-btn"
             >
               {{ t('detail.downloadJson') }}
-            </a>
+            </UiButton>
           </div>
 
           <div class="secondary-actions">
-            <button
+            <UiButton
               v-if="detail.status === 'published'"
-              type="button"
-              class="btn like-btn"
-              :class="{ liked: detail.likedByMe }"
-              :disabled="likeBusy"
+              variant="secondary"
+              icon="heart"
+              :icon-filled="detail.likedByMe"
+              :class="['like-btn', { liked: detail.likedByMe }]"
+              :disabled="likeBusy || isBanned"
               data-testid="like-btn"
               @click="toggleLike"
             >
-              <span class="heart" aria-hidden="true">{{ detail.likedByMe ? '♥' : '♡' }}</span>
               <span>{{ detail.likedByMe ? t('detail.liked') : t('detail.like') }}</span>
               <span class="count" data-testid="like-count">{{ detail.likeCount }}</span>
-            </button>
+            </UiButton>
 
-            <button
+            <UiButton
               v-if="detail.status === 'published'"
-              type="button"
-              class="btn"
+              variant="secondary"
+              icon="flag"
+              :disabled="isBanned"
               data-testid="report-btn"
               @click="openReport"
             >
               {{ reportSuccess ? t('detail.reported') : t('detail.report') }}
-            </button>
+            </UiButton>
 
             <template v-if="detail.isMine">
-              <RouterLink
-                v-if="detail.status !== 'removed'"
+              <UiButton
+                v-if="canEditMine"
                 :to="`/a/${encodeURIComponent(detail.id)}/edit`"
-                class="btn"
+                variant="secondary"
+                icon="edit"
                 data-testid="edit-avatar-btn"
               >
                 {{ t('detail.editAvatar') }}
-              </RouterLink>
-              <button
-                type="button"
-                class="btn btn-danger"
+              </UiButton>
+              <UiButton
+                v-if="canDeleteMine"
+                variant="danger"
+                icon="trash"
                 data-testid="delete-avatar-btn"
                 @click="deleteOpen = true"
               >
                 {{ t('detail.deleteAvatar') }}
-              </button>
+              </UiButton>
             </template>
           </div>
 
           <div v-if="authPrompt" class="alert auth-prompt" role="status">
             <span>{{ authPrompt }}</span>
-            <a :href="getLoginUrl(route.fullPath)" class="btn btn-primary btn-sm">
+            <UiButton :href="getLoginUrl(route.fullPath)" variant="primary" size="sm" icon="github">
               {{ t('site.signIn') }}
-            </a>
+            </UiButton>
           </div>
 
           <p v-if="reportSuccess" class="alert alert-success" role="status">
@@ -294,7 +334,7 @@ async function confirmDelete() {
           </p>
 
           <p v-if="error" class="alert alert-error" role="alert">{{ error }}</p>
-        </div>
+        </UiCard>
       </div>
 
       <ReportModal
@@ -332,13 +372,33 @@ async function confirmDelete() {
 }
 
 .back-link {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
   font-size: 14px;
-  font-weight: 500;
+  font-weight: 550;
   color: var(--text-2);
+  transition: color 0.15s;
 }
 
 .back-link:hover {
   color: var(--brand-text);
+}
+
+.ban-banner {
+  display: flex;
+  align-items: flex-start;
+  gap: 12px;
+}
+
+.ban-icon {
+  margin-top: 2px;
+  flex: none;
+}
+
+.ban-copy {
+  display: grid;
+  gap: 4px;
 }
 
 .loading-box {
@@ -358,7 +418,6 @@ async function confirmDelete() {
 }
 
 .info {
-  padding: 24px;
   display: grid;
   gap: 18px;
 }
@@ -372,7 +431,7 @@ async function confirmDelete() {
 
 .title-row h1 {
   font-size: clamp(22px, 3vw, 28px);
-  font-weight: 750;
+  font-weight: 720;
   letter-spacing: -0.02em;
   overflow-wrap: anywhere;
 }
@@ -470,12 +529,12 @@ async function confirmDelete() {
   color: var(--danger);
 }
 
-.like-btn .heart {
-  font-size: 15px;
+.like-btn.liked:hover:not(:disabled) {
+  background: color-mix(in srgb, var(--danger) 16%, transparent);
 }
 
 .like-btn .count {
-  padding-left: 4px;
+  padding-left: 2px;
   font-weight: 700;
 }
 
@@ -490,9 +549,6 @@ async function confirmDelete() {
 @media (max-width: 860px) {
   .layout {
     grid-template-columns: minmax(0, 1fr);
-  }
-  .info {
-    padding: 18px;
   }
   .facts {
     grid-template-columns: repeat(2, minmax(0, 1fr));

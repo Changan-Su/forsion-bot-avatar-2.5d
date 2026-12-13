@@ -1,4 +1,5 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
+import { DEFAULT_THEME_STORAGE_KEY, useTheme } from '@bot-avatar/ui/theme';
 import { buildPlaygroundImportUrl, buildPlaygroundOrigins, normalizeOrigin } from '@/config';
 import { en } from '@/i18n/en';
 import { zh } from '@/i18n/zh';
@@ -10,6 +11,8 @@ import {
   savePendingPack,
   startMakerBridge,
 } from '@/lib/maker-bridge';
+import { avatarStatusTone, reportStatusTone } from '@/lib/status';
+import { banReason, isBanned, user } from '@/stores/auth';
 import type { AvatarPack } from '@shared/types';
 
 function tinyWebp(): string {
@@ -213,5 +216,42 @@ describe('maker postMessage bridge & sessionStorage staging', () => {
 
     expect(savePendingPack(JSON.stringify(validPack('Staged')))).toBe(true);
     expect(loadPendingPack()?.pack.name).toBe('Staged');
+  });
+});
+
+describe('@bot-avatar/ui integration and moderation helpers', () => {
+  afterEach(() => {
+    user.value = null;
+  });
+
+  it('uses shared bot-avatar:theme storage key safely in Node environment', () => {
+    const ctrl = useTheme();
+    expect(ctrl.storageKey).toBe(DEFAULT_THEME_STORAGE_KEY);
+    expect(ctrl.storageKey).toBe('bot-avatar:theme');
+    expect(['light', 'dark']).toContain(ctrl.theme.value);
+  });
+
+  it('maps avatar and report statuses to UiBadge tones', () => {
+    expect(avatarStatusTone('published')).toBe('success');
+    expect(avatarStatusTone('hidden')).toBe('warn');
+    expect(avatarStatusTone('removed')).toBe('danger');
+    expect(reportStatusTone('open')).toBe('warn');
+    expect(reportStatusTone('resolved')).toBe('success');
+    expect(reportStatusTone('dismissed')).toBe('neutral');
+  });
+
+  it('exposes reactive banned state and reason from auth store', () => {
+    expect(isBanned.value).toBe(false);
+    expect(banReason.value).toBeNull();
+    user.value = {
+      login: 'spammer',
+      avatarUrl: null,
+      isAdmin: false,
+      banned: true,
+      bannedAt: '2026-12-13T00:00:00.000Z',
+      banReason: 'Repeated policy violations',
+    };
+    expect(isBanned.value).toBe(true);
+    expect(banReason.value).toBe('Repeated policy violations');
   });
 });

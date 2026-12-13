@@ -79,12 +79,15 @@ To share an avatar, *Publish to the gallery* hands its pack to the community gal
 
 ```sh
 pnpm install
-pnpm dev        # playground at http://127.0.0.1:5173
-pnpm build      # static site in apps/playground/dist
-pnpm typecheck
+pnpm dev              # playground at http://127.0.0.1:5173
+pnpm build            # static playground site in apps/playground/dist
+pnpm dev:gallery      # community gallery (Cloudflare Workers + D1) at http://127.0.0.1:8787
+pnpm build:gallery    # gallery frontend in apps/gallery/dist
+pnpm test:gallery     # gallery Worker, D1, SPA, and web tests
+pnpm typecheck        # @bot-avatar/ui, playground, and gallery
 ```
 
-The community gallery's address comes from `VITE_GALLERY_ORIGIN` at build time (`VITE_GALLERY_ORIGIN=https://<gallery> pnpm build`); until the gallery is live the default is a placeholder.
+This monorepo includes the publishable packages (`packages/core`, `packages/vue`, `packages/react`, `packages/maker`), the private shared UI package (`packages/ui`), the Playground (`apps/playground`), and the community Gallery (`apps/gallery`, see [apps/gallery/README.md](apps/gallery/README.md)). The community gallery's address comes from `VITE_GALLERY_ORIGIN` at build time (`VITE_GALLERY_ORIGIN=https://<gallery> pnpm build`); until the gallery is live the default is a placeholder.
 
 ## License
 

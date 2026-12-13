@@ -21,6 +21,7 @@ export default defineConfig(({ command }) => ({
     }),
   ],
   resolve: {
+    dedupe: ['vue', 'vue-router'],
     alias: {
       '@': path.resolve(webDir, 'src'),
       '@shared': path.resolve(rootDir, 'src/shared'),
@@ -43,5 +44,6 @@ export default defineConfig(({ command }) => ({
     outDir: path.resolve(rootDir, 'dist'),
     emptyOutDir: true,
     target: 'es2022',
+    chunkSizeWarningLimit: 1000,
   },
 }));

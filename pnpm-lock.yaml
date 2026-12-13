@@ -35,6 +35,9 @@ importers:
       '@bot-avatar/core':
         specifier: workspace:*
         version: link:../../../packages/core
+      '@bot-avatar/ui':
+        specifier: workspace:*
+        version: link:../../../packages/ui
       vue:
         specifier: ^3.5.0
         version: 3.5.47(typescript@5.8.3)

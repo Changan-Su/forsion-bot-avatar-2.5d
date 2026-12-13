@@ -1,18 +1,28 @@
 <script setup lang="ts">
-import { ref, watch } from 'vue';
-import type { AvatarStatus, Report, ReportStatus } from '@shared/types';
+import { SegmentedControl, UiBadge, UiButton, UiCard } from '@bot-avatar/ui';
+import { computed, ref, watch } from 'vue';
+import type {
+  AdminUserBanResponse,
+  AdminUserSummary,
+  AvatarStatus,
+  Report,
+  ReportStatus,
+} from '@shared/types';
+import BanUserModal from '@/components/BanUserModal.vue';
+import ConfirmModal from '@/components/ConfirmModal.vue';
 import { formatDate, t } from '@/i18n';
 import { api } from '@/lib/api';
+import { avatarStatusTone, reportStatusTone } from '@/lib/status';
 import { authLoaded, getLoginUrl, isAdmin, isSignedIn } from '@/stores/auth';
 
 type FilterStatus = ReportStatus | 'all';
 
-const FILTERS: { value: FilterStatus; key: string }[] = [
-  { value: 'open', key: 'admin.filterOpen' },
-  { value: 'resolved', key: 'admin.filterResolved' },
-  { value: 'dismissed', key: 'admin.filterDismissed' },
-  { value: 'all', key: 'admin.filterAll' },
-];
+const filterOptions = computed<{ value: FilterStatus; label: string }[]>(() => [
+  { value: 'open', label: t('admin.filterOpen') },
+  { value: 'resolved', label: t('admin.filterResolved') },
+  { value: 'dismissed', label: t('admin.filterDismissed') },
+  { value: 'all', label: t('admin.filterAll') },
+]);
 
 const statusFilter = ref<FilterStatus>('open');
 const reports = ref<Report[]>([]);
@@ -22,6 +32,11 @@ const loadingMore = ref(false);
 const error = ref('');
 const notice = ref('');
 const busyKey = ref<string | null>(null);
+
+const banTarget = ref<AdminUserSummary | null>(null);
+const unbanTarget = ref<AdminUserSummary | null>(null);
+const unbanning = ref(false);
+const unbanError = ref('');
 
 let seq = 0;
 
@@ -117,6 +132,59 @@ async function actReport(reportId: number, action: 'resolve' | 'dismiss') {
     busyKey.value = null;
   }
 }
+
+function applyUserBanUpdate(res: AdminUserBanResponse) {
+  reports.value = reports.value.map((r) => {
+    const updatedReporter =
+      r.reporter.id === res.id
+        ? { ...r.reporter, banned: res.banned, bannedAt: res.bannedAt, banReason: res.banReason }
+        : r.reporter;
+    const isAuthor = r.avatar.author.id === res.id;
+    const updatedAuthor = isAuthor
+      ? { ...r.avatar.author, banned: res.banned, bannedAt: res.bannedAt, banReason: res.banReason }
+      : r.avatar.author;
+    const nextAvatarStatus: AvatarStatus =
+      isAuthor && res.banned && res.hiddenAvatarsCount > 0 && r.avatar.status === 'published'
+        ? 'hidden'
+        : r.avatar.status;
+    return {
+      ...r,
+      reporter: updatedReporter,
+      avatar: {
+        ...r.avatar,
+        status: nextAvatarStatus,
+        author: updatedAuthor,
+      },
+    };
+  });
+}
+
+function onAuthorBanned(res: AdminUserBanResponse) {
+  error.value = '';
+  applyUserBanUpdate(res);
+  notice.value =
+    res.hiddenAvatarsCount > 0
+      ? t('admin.banSuccessHidden', { login: res.login, count: res.hiddenAvatarsCount })
+      : t('admin.banSuccess', { login: res.login });
+}
+
+async function confirmUnban() {
+  if (!unbanTarget.value || unbanning.value) return;
+  unbanning.value = true;
+  unbanError.value = '';
+  error.value = '';
+  notice.value = '';
+  try {
+    const res = await api.setUserBan(unbanTarget.value.id, { action: 'unban' });
+    applyUserBanUpdate(res);
+    notice.value = t('admin.unbanSuccess', { login: res.login });
+    unbanTarget.value = null;
+  } catch (err) {
+    unbanError.value = (err as Error).message || t('common.unknownError');
+  } finally {
+    unbanning.value = false;
+  }
+}
 </script>
 
 <template>
@@ -130,10 +198,10 @@ async function actReport(reportId: number, action: 'resolve' | 'dismiss') {
       <h1>{{ t('admin.forbiddenTitle') }}</h1>
       <p>{{ isSignedIn ? t('admin.forbiddenDesc') : t('admin.signInRequired') }}</p>
       <div class="forbidden-actions">
-        <a v-if="!isSignedIn" :href="getLoginUrl('/admin')" class="btn btn-primary">
+        <UiButton v-if="!isSignedIn" :href="getLoginUrl('/admin')" variant="primary" icon="github">
           {{ t('site.signIn') }}
-        </a>
-        <RouterLink to="/" class="btn">{{ t('common.backHome') }}</RouterLink>
+        </UiButton>
+        <UiButton to="/" variant="secondary">{{ t('common.backHome') }}</UiButton>
       </div>
     </div>
 
@@ -144,20 +212,11 @@ async function actReport(reportId: number, action: 'resolve' | 'dismiss') {
           <p>{{ t('admin.subtitle') }}</p>
         </div>
 
-        <div class="filter-tabs" role="tablist">
-          <button
-            v-for="f in FILTERS"
-            :key="f.value"
-            type="button"
-            role="tab"
-            class="tab-btn"
-            :class="{ active: statusFilter === f.value }"
-            :aria-selected="statusFilter === f.value"
-            @click="statusFilter = f.value"
-          >
-            {{ t(f.key) }}
-          </button>
-        </div>
+        <SegmentedControl
+          v-model="statusFilter"
+          :options="filterOptions"
+          :label="t('admin.filterLabel')"
+        />
       </header>
 
       <p v-if="notice" class="alert alert-success" role="status">{{ notice }}</p>
@@ -175,18 +234,20 @@ async function actReport(reportId: number, action: 'resolve' | 'dismiss') {
 
       <template v-else>
         <div class="report-list">
-          <article
+          <UiCard
             v-for="report in reports"
             :key="report.id"
-            class="report-card card"
+            tag="article"
+            pad="md"
+            class="report-card"
             :data-report-id="report.id"
           >
             <div class="report-top">
               <div class="badges">
-                <span class="badge" :class="`badge-${report.status}`">
+                <UiBadge :tone="reportStatusTone(report.status)">
                   {{ t(`common.reportStatus.${report.status}`) }}
-                </span>
-                <span class="badge">{{ t(`common.reportReason.${report.reason}`) }}</span>
+                </UiBadge>
+                <UiBadge>{{ t(`common.reportReason.${report.reason}`) }}</UiBadge>
                 <span class="time">{{ formatDate(report.createdAt) }}</span>
               </div>
               <span class="reporter">{{ t('admin.reporter', { login: report.reporter.login }) }}</span>
@@ -197,88 +258,166 @@ async function actReport(reportId: number, action: 'resolve' | 'dismiss') {
             </p>
 
             <div class="target-box">
-              <div class="target-info">
-                <RouterLink :to="`/a/${encodeURIComponent(report.avatar.id)}`" class="target-name">
-                  {{ report.avatar.name }}
-                </RouterLink>
-                <span class="badge" :class="`badge-${report.avatar.status}`" data-testid="report-avatar-status">
-                  {{ t(`common.status.${report.avatar.status}`) }}
-                </span>
-                <span class="target-author">
-                  {{ t('admin.author', { login: report.avatar.author.login }) }}
-                </span>
+              <div class="target-meta">
+                <div class="target-info">
+                  <RouterLink
+                    v-if="!report.avatar.deleted"
+                    :to="`/a/${encodeURIComponent(report.avatar.id)}`"
+                    class="target-name"
+                  >
+                    {{ report.avatar.name }}
+                  </RouterLink>
+                  <span v-else class="target-name deleted">{{ report.avatar.name }}</span>
+
+                  <UiBadge :tone="avatarStatusTone(report.avatar.status)" data-testid="report-avatar-status">
+                    {{ t(`common.status.${report.avatar.status}`) }}
+                  </UiBadge>
+                  <UiBadge v-if="report.avatar.deleted" tone="danger">
+                    {{ t('admin.avatarDeleted') }}
+                  </UiBadge>
+
+                  <span class="target-author">
+                    {{ t('admin.author', { login: report.avatar.author.login }) }}
+                  </span>
+                  <UiBadge
+                    v-if="report.avatar.author.banned"
+                    tone="danger"
+                    data-testid="author-banned-badge"
+                  >
+                    {{ t('admin.authorBanned') }}
+                  </UiBadge>
+                </div>
+
+                <p
+                  v-if="report.avatar.author.banned && report.avatar.author.banReason"
+                  class="ban-reason-note"
+                >
+                  {{ t('admin.authorBanReason', { reason: report.avatar.author.banReason }) }}
+                </p>
               </div>
-              <RouterLink :to="`/a/${encodeURIComponent(report.avatar.id)}`" class="btn btn-sm">
-                {{ t('admin.viewAvatar') }} ↗
-              </RouterLink>
+
+              <UiButton
+                v-if="!report.avatar.deleted"
+                :to="`/a/${encodeURIComponent(report.avatar.id)}`"
+                size="sm"
+                variant="secondary"
+                icon-right="external-link"
+              >
+                {{ t('admin.viewAvatar') }}
+              </UiButton>
             </div>
 
             <div class="controls">
               <div class="control-group">
-                <button
-                  v-if="report.avatar.status !== 'hidden'"
-                  type="button"
-                  class="btn btn-sm"
-                  :disabled="Boolean(busyKey)"
-                  data-testid="admin-hide-btn"
-                  @click="setAvatarStatus(report.avatar.id, 'hide')"
-                >
-                  {{ t('admin.actionHide') }}
-                </button>
-                <button
-                  v-if="report.avatar.status !== 'removed'"
-                  type="button"
-                  class="btn btn-sm btn-danger"
-                  :disabled="Boolean(busyKey)"
-                  data-testid="admin-remove-btn"
-                  @click="setAvatarStatus(report.avatar.id, 'remove')"
-                >
-                  {{ t('admin.actionRemove') }}
-                </button>
-                <button
-                  v-if="report.avatar.status !== 'published'"
-                  type="button"
-                  class="btn btn-sm"
-                  :disabled="Boolean(busyKey)"
-                  data-testid="admin-restore-btn"
-                  @click="setAvatarStatus(report.avatar.id, 'restore')"
-                >
-                  {{ t('admin.actionRestore') }}
-                </button>
+                <template v-if="!report.avatar.deleted">
+                  <UiButton
+                    v-if="report.avatar.status !== 'hidden'"
+                    size="sm"
+                    variant="secondary"
+                    :disabled="Boolean(busyKey)"
+                    data-testid="admin-hide-btn"
+                    @click="setAvatarStatus(report.avatar.id, 'hide')"
+                  >
+                    {{ t('admin.actionHide') }}
+                  </UiButton>
+                  <UiButton
+                    v-if="report.avatar.status !== 'removed'"
+                    size="sm"
+                    variant="danger"
+                    :disabled="Boolean(busyKey)"
+                    data-testid="admin-remove-btn"
+                    @click="setAvatarStatus(report.avatar.id, 'remove')"
+                  >
+                    {{ t('admin.actionRemove') }}
+                  </UiButton>
+                  <UiButton
+                    v-if="report.avatar.status !== 'published'"
+                    size="sm"
+                    variant="secondary"
+                    :disabled="Boolean(busyKey)"
+                    data-testid="admin-restore-btn"
+                    @click="setAvatarStatus(report.avatar.id, 'restore')"
+                  >
+                    {{ t('admin.actionRestore') }}
+                  </UiButton>
+                </template>
+
+                <template v-if="report.avatar.author.id > 0">
+                  <UiButton
+                    v-if="!report.avatar.author.banned"
+                    size="sm"
+                    variant="danger"
+                    icon="ban"
+                    :disabled="Boolean(busyKey)"
+                    data-testid="admin-ban-btn"
+                    @click="banTarget = report.avatar.author"
+                  >
+                    {{ t('admin.actionBanAuthor') }}
+                  </UiButton>
+                  <UiButton
+                    v-else
+                    size="sm"
+                    variant="secondary"
+                    icon="shield"
+                    :disabled="Boolean(busyKey)"
+                    data-testid="admin-unban-btn"
+                    @click="() => { unbanError = ''; unbanTarget = report.avatar.author; }"
+                  >
+                    {{ t('admin.actionUnbanAuthor') }}
+                  </UiButton>
+                </template>
               </div>
 
               <div class="control-group">
-                <button
+                <UiButton
                   v-if="report.status !== 'resolved'"
-                  type="button"
-                  class="btn btn-sm btn-primary"
+                  size="sm"
+                  variant="primary"
                   :disabled="Boolean(busyKey)"
                   data-testid="admin-resolve-btn"
                   @click="actReport(report.id, 'resolve')"
                 >
                   {{ t('admin.actionResolve') }}
-                </button>
-                <button
+                </UiButton>
+                <UiButton
                   v-if="report.status !== 'dismissed'"
-                  type="button"
-                  class="btn btn-sm"
+                  size="sm"
+                  variant="secondary"
                   :disabled="Boolean(busyKey)"
                   data-testid="admin-dismiss-btn"
                   @click="actReport(report.id, 'dismiss')"
                 >
                   {{ t('admin.actionDismiss') }}
-                </button>
+                </UiButton>
               </div>
             </div>
-          </article>
+          </UiCard>
         </div>
 
         <div v-if="nextCursor" class="pager">
-          <button type="button" class="btn" :disabled="loadingMore" @click="loadMore">
+          <UiButton variant="secondary" :disabled="loadingMore" @click="loadMore">
             {{ loadingMore ? t('common.loadingMore') : t('common.loadMore') }}
-          </button>
+          </UiButton>
         </div>
       </template>
+
+      <BanUserModal
+        v-if="banTarget"
+        :target="banTarget"
+        @close="banTarget = null"
+        @banned="onAuthorBanned"
+      />
+
+      <ConfirmModal
+        v-if="unbanTarget"
+        :title="t('admin.unbanConfirmTitle', { login: unbanTarget.login })"
+        :description="t('admin.unbanConfirmDesc')"
+        :confirm-label="unbanning ? t('admin.unbanning') : t('admin.unbanConfirm')"
+        :busy="unbanning"
+        :error="unbanError"
+        @close="unbanTarget = null"
+        @confirm="confirmUnban"
+      />
     </template>
   </div>
 </template>
@@ -300,38 +439,14 @@ async function actReport(reportId: number, action: 'resolve' | 'dismiss') {
 
 .page-head h1 {
   font-size: clamp(24px, 3vw, 30px);
-  font-weight: 800;
+  font-weight: 720;
+  letter-spacing: -0.02em;
 }
 
 .page-head p {
   margin-top: 4px;
   color: var(--text-2);
   font-size: 14.5px;
-}
-
-.filter-tabs {
-  display: inline-flex;
-  padding: 3px;
-  border-radius: var(--radius-sm);
-  border: 1px solid var(--border);
-  background: var(--surface-2);
-}
-
-.tab-btn {
-  border: none;
-  background: transparent;
-  padding: 6px 13px;
-  border-radius: 6px;
-  font-size: 13.5px;
-  font-weight: 500;
-  color: var(--text-2);
-}
-
-.tab-btn.active {
-  background: var(--surface);
-  color: var(--text);
-  font-weight: 600;
-  box-shadow: var(--shadow-sm);
 }
 
 .loading-box {
@@ -355,7 +470,6 @@ async function actReport(reportId: number, action: 'resolve' | 'dismiss') {
 }
 
 .report-card {
-  padding: 18px 20px;
   display: grid;
   gap: 14px;
 }
@@ -405,15 +519,20 @@ async function actReport(reportId: number, action: 'resolve' | 'dismiss') {
   background: var(--bg-soft);
 }
 
+.target-meta {
+  display: grid;
+  gap: 6px;
+}
+
 .target-info {
   display: flex;
   flex-wrap: wrap;
   align-items: center;
-  gap: 10px;
+  gap: 8px;
 }
 
 .target-name {
-  font-weight: 700;
+  font-weight: 680;
   font-size: 15px;
 }
 
@@ -421,9 +540,19 @@ async function actReport(reportId: number, action: 'resolve' | 'dismiss') {
   color: var(--brand-text);
 }
 
+.target-name.deleted {
+  color: var(--text-3);
+  text-decoration: line-through;
+}
+
 .target-author {
   font-size: 13px;
   color: var(--text-2);
+}
+
+.ban-reason-note {
+  font-size: 12.5px;
+  color: var(--danger);
 }
 
 .controls {

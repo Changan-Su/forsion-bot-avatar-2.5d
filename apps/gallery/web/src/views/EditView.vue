@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import { Icon, UiBadge, UiButton, UiCard } from '@bot-avatar/ui';
 import { computed, ref, watch } from 'vue';
 import { useRoute, useRouter } from 'vue-router';
 import type { AvatarDetail, UpdateAvatarRequest } from '@shared/types';
@@ -15,7 +16,8 @@ import PackDropzone from '@/components/PackDropzone.vue';
 import TagInput from '@/components/TagInput.vue';
 import { formatBytes, t } from '@/i18n';
 import { ApiClientError, api } from '@/lib/api';
-import { authLoaded, getLoginUrl, isSignedIn, user } from '@/stores/auth';
+import { avatarStatusTone } from '@/lib/status';
+import { authLoaded, banReason, getLoginUrl, isBanned, isSignedIn, user } from '@/stores/auth';
 
 const route = useRoute();
 const router = useRouter();
@@ -125,7 +127,8 @@ async function submit() {
   <div class="container page">
     <div class="crumb">
       <RouterLink :to="`/a/${encodeURIComponent(avatarId)}`" class="back-link">
-        ← {{ t('edit.backToDetail') }}
+        <Icon name="arrow-left" :size="15" />
+        <span>{{ t('edit.backToDetail') }}</span>
       </RouterLink>
     </div>
 
@@ -142,25 +145,36 @@ async function submit() {
     <div v-else-if="!isSignedIn" class="empty-state">
       <h2>{{ t('publish.signInTitle') }}</h2>
       <p>{{ t('edit.forbidden') }}</p>
-      <a :href="getLoginUrl(route.fullPath)" class="btn btn-primary">{{ t('site.signIn') }}</a>
+      <UiButton :href="getLoginUrl(route.fullPath)" variant="primary" icon="github">
+        {{ t('site.signIn') }}
+      </UiButton>
+    </div>
+
+    <div v-else-if="isBanned" class="empty-state" role="alert" data-testid="edit-banned">
+      <h2>{{ t('edit.bannedBlocked') }}</h2>
+      <p v-if="banReason">{{ t('common.accountBannedReason', { reason: banReason }) }}</p>
+      <UiButton to="/me" variant="secondary">{{ t('site.navMe') }}</UiButton>
     </div>
 
     <div v-else-if="loadError || !detail" class="empty-state" role="alert">
       <h2>{{ t('edit.notFound') }}</h2>
       <p v-if="loadError">{{ loadError }}</p>
-      <RouterLink to="/" class="btn btn-primary">{{ t('common.backHome') }}</RouterLink>
+      <UiButton to="/" variant="primary">{{ t('common.backHome') }}</UiButton>
     </div>
 
     <div v-else-if="!detail.isMine" class="empty-state" role="alert">
       <h2>{{ t('edit.forbidden') }}</h2>
-      <RouterLink :to="`/a/${encodeURIComponent(detail.id)}`" class="btn btn-primary">
+      <UiButton :to="`/a/${encodeURIComponent(detail.id)}`" variant="primary">
         {{ t('edit.backToDetail') }}
-      </RouterLink>
+      </UiButton>
     </div>
 
-    <div v-else-if="detail.status === 'removed'" class="empty-state" role="alert">
-      <h2>{{ t('edit.removedBlocked') }}</h2>
-      <RouterLink to="/me" class="btn btn-primary">{{ t('site.navMe') }}</RouterLink>
+    <div v-else-if="detail.status !== 'published'" class="empty-state" role="alert" data-testid="edit-status-blocked">
+      <UiBadge :tone="avatarStatusTone(detail.status)">
+        {{ t(`common.status.${detail.status}`) }}
+      </UiBadge>
+      <h2>{{ detail.status === 'removed' ? t('edit.removedBlocked') : t('edit.hiddenBlocked') }}</h2>
+      <UiButton to="/me" variant="primary">{{ t('site.navMe') }}</UiButton>
     </div>
 
     <div v-else class="layout">
@@ -172,7 +186,7 @@ async function submit() {
         />
       </div>
 
-      <form class="form card" @submit.prevent="submit">
+      <UiCard tag="form" pad="md" class="form" @submit.prevent="submit">
         <label class="field">
           <span class="field-label">
             <span>{{ t('publish.nameLabel') }} *</span>
@@ -211,9 +225,9 @@ async function submit() {
           <p class="hint">{{ t('edit.replacePackHint') }}</p>
           <div v-if="replacementPack" class="alert alert-success replaced-row">
             <span>{{ t('edit.packReplaced', { size: formatBytes(replacementPack.size) }) }}</span>
-            <button type="button" class="btn btn-sm" @click="replacementPack = null">
+            <UiButton size="sm" variant="secondary" @click="replacementPack = null">
               {{ t('edit.clearNewPack') }}
-            </button>
+            </UiButton>
           </div>
           <PackDropzone compact :has-pack="Boolean(replacementPack)" @loaded="onPackLoaded" />
         </div>
@@ -221,14 +235,14 @@ async function submit() {
         <p v-if="saveError" class="alert alert-error" role="alert">{{ saveError }}</p>
 
         <div class="submit-row">
-          <RouterLink :to="`/a/${encodeURIComponent(detail.id)}`" class="btn">
+          <UiButton :to="`/a/${encodeURIComponent(detail.id)}`" variant="secondary">
             {{ t('common.cancel') }}
-          </RouterLink>
-          <button type="submit" class="btn btn-primary" :disabled="saving" data-testid="edit-submit">
+          </UiButton>
+          <UiButton type="submit" variant="primary" :disabled="saving" data-testid="edit-submit">
             {{ saving ? t('edit.submitting') : t('edit.submit') }}
-          </button>
+          </UiButton>
         </div>
-      </form>
+      </UiCard>
     </div>
   </div>
 </template>
@@ -241,9 +255,13 @@ async function submit() {
 }
 
 .back-link {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
   font-size: 14px;
-  font-weight: 500;
+  font-weight: 550;
   color: var(--text-2);
+  transition: color 0.15s;
 }
 
 .back-link:hover {
@@ -257,7 +275,8 @@ async function submit() {
 
 .page-head h1 {
   font-size: clamp(24px, 3vw, 30px);
-  font-weight: 800;
+  font-weight: 720;
+  letter-spacing: -0.02em;
 }
 
 .page-head p {
@@ -287,7 +306,6 @@ async function submit() {
 }
 
 .form {
-  padding: 24px;
   display: grid;
   gap: 18px;
 }
@@ -332,9 +350,6 @@ async function submit() {
   }
   .preview-col {
     position: static;
-  }
-  .form {
-    padding: 18px;
   }
 }
 </style>

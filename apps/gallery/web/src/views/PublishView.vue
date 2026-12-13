@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import { Icon, UiBadge, UiButton, UiCard } from '@bot-avatar/ui';
 import { computed, onBeforeUnmount, onMounted, ref } from 'vue';
 import { useRoute, useRouter } from 'vue-router';
 import {
@@ -19,7 +20,7 @@ import {
   loadPendingPack,
   startMakerBridge,
 } from '@/lib/maker-bridge';
-import { authLoaded, getLoginUrl, isSignedIn } from '@/stores/auth';
+import { authLoaded, banReason, getLoginUrl, isBanned, isSignedIn } from '@/stores/auth';
 
 const route = useRoute();
 const router = useRouter();
@@ -92,11 +93,22 @@ function onFileLoaded(pack: CheckedPack, filename: string) {
 }
 
 const canSubmit = computed(
-  () => Boolean(checkedPack.value && name.value.trim() && agreeDisclaimer.value && !submitting.value),
+  () =>
+    Boolean(
+      !isBanned.value &&
+        checkedPack.value &&
+        name.value.trim() &&
+        agreeDisclaimer.value &&
+        !submitting.value,
+    ),
 );
 
 async function submit() {
   submitError.value = '';
+  if (isBanned.value) {
+    submitError.value = t('common.accountBannedDesc');
+    return;
+  }
   if (!checkedPack.value) {
     submitError.value = t('publish.needPack');
     return;
@@ -162,9 +174,21 @@ async function submit() {
         {{ t('publish.signInWithPending', { name: checkedPack.pack.name || 'avatar' }) }}
       </p>
       <p v-if="makerError" class="alert alert-error" role="alert">{{ makerError }}</p>
-      <a :href="getLoginUrl('/publish')" class="btn btn-primary">
+      <UiButton :href="getLoginUrl('/publish')" variant="primary" icon="github">
         {{ t('site.signIn') }}
-      </a>
+      </UiButton>
+    </div>
+
+    <div v-else-if="isBanned" class="empty-state banned-state" role="alert" data-testid="publish-banned">
+      <div class="banned-icon-wrap" aria-hidden="true">
+        <Icon name="ban" :size="24" />
+      </div>
+      <h2>{{ t('common.accountBannedTitle') }}</h2>
+      <p>{{ t('common.accountBannedDesc') }}</p>
+      <p v-if="banReason" class="alert alert-error">
+        {{ t('common.accountBannedReason', { reason: banReason }) }}
+      </p>
+      <UiButton to="/" variant="secondary">{{ t('common.backHome') }}</UiButton>
     </div>
 
     <div v-else class="layout">
@@ -179,13 +203,13 @@ async function submit() {
           </template>
         </AvatarPreview>
 
-        <div v-if="checkedPack" class="pack-summary card">
+        <UiCard v-if="checkedPack" pad="sm" class="pack-summary">
           <span class="pack-label">{{ packSourceLabel }}</span>
-          <span class="badge">{{ formatBytes(checkedPack.size) }}</span>
-        </div>
+          <UiBadge>{{ formatBytes(checkedPack.size) }}</UiBadge>
+        </UiCard>
       </div>
 
-      <form class="form card" @submit.prevent="submit">
+      <UiCard tag="form" pad="md" class="form" @submit.prevent="submit">
         <p v-if="makerStatus === 'waiting'" class="alert" role="status">
           {{ t('publish.waitingMaker') }}
         </p>
@@ -245,7 +269,8 @@ async function submit() {
             <span>
               {{ t('publish.disclaimerText') }}
               <RouterLink to="/rules" target="_blank" class="inline-link">
-                {{ t('publish.disclaimerLink') }} ↗
+                <span>{{ t('publish.disclaimerLink') }}</span>
+                <Icon name="external-link" :size="12" />
               </RouterLink>
             </span>
           </label>
@@ -254,17 +279,17 @@ async function submit() {
         <p v-if="submitError" class="alert alert-error" role="alert">{{ submitError }}</p>
 
         <div class="submit-row">
-          <RouterLink to="/" class="btn">{{ t('common.cancel') }}</RouterLink>
-          <button
+          <UiButton to="/" variant="secondary">{{ t('common.cancel') }}</UiButton>
+          <UiButton
             type="submit"
-            class="btn btn-primary"
+            variant="primary"
             :disabled="!canSubmit"
             data-testid="publish-submit"
           >
             {{ submitting ? t('publish.submitting') : t('publish.submit') }}
-          </button>
+          </UiButton>
         </div>
-      </form>
+      </UiCard>
     </div>
   </div>
 </template>
@@ -283,7 +308,7 @@ async function submit() {
 
 .page-head h1 {
   font-size: clamp(24px, 3vw, 30px);
-  font-weight: 800;
+  font-weight: 720;
   letter-spacing: -0.02em;
 }
 
@@ -301,6 +326,20 @@ async function submit() {
   color: var(--text-2);
 }
 
+.banned-state {
+  border-color: color-mix(in srgb, var(--danger) 35%, transparent);
+}
+
+.banned-icon-wrap {
+  width: 48px;
+  height: 48px;
+  border-radius: 50%;
+  display: grid;
+  place-items: center;
+  background: var(--danger-bg);
+  color: var(--danger);
+}
+
 .layout {
   display: grid;
   grid-template-columns: minmax(0, 0.92fr) minmax(0, 1.08fr);
@@ -316,7 +355,6 @@ async function submit() {
 }
 
 .pack-summary {
-  padding: 12px 16px;
   display: flex;
   align-items: center;
   justify-content: space-between;
@@ -332,7 +370,6 @@ async function submit() {
 }
 
 .form {
-  padding: 24px;
   display: grid;
   gap: 18px;
 }
@@ -386,6 +423,9 @@ async function submit() {
 }
 
 .inline-link {
+  display: inline-flex;
+  align-items: center;
+  gap: 3px;
   color: var(--brand-text);
   font-weight: 600;
   margin-left: 4px;
@@ -403,9 +443,6 @@ async function submit() {
   }
   .preview-col {
     position: static;
-  }
-  .form {
-    padding: 18px;
   }
 }
 </style>

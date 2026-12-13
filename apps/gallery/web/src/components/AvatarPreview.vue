@@ -1,7 +1,8 @@
 <script setup lang="ts">
 import '@bot-avatar/core';
 import type { AvatarAction, AvatarPack as CoreAvatarPack, BotAvatarElement } from '@bot-avatar/core';
-import { onBeforeUnmount, ref, watch } from 'vue';
+import { ActionBar, AvatarStage, type ActionBarItem } from '@bot-avatar/ui';
+import { computed, onBeforeUnmount, ref, watch } from 'vue';
 import type { AvatarPack } from '@shared/types';
 import { t } from '@/i18n';
 
@@ -25,6 +26,13 @@ const props = withDefaults(
 );
 
 const ACTIONS: readonly AvatarAction[] = ['blink', 'nod', 'shake', 'happy', 'angry'];
+
+const actionItems = computed<ActionBarItem<AvatarAction>[]>(() =>
+  ACTIONS.map((value) => ({
+    value,
+    label: t(`detail.actions.${value}`),
+  })),
+);
 
 const avatarEl = ref<BotAvatarElement | null>(null);
 const rigId = ref<string | null>(null);
@@ -79,97 +87,38 @@ onBeforeUnmount(() => {
   cleanupRig(rigId.value);
   rigId.value = null;
 });
-
-function playAction(action: AvatarAction) {
-  avatarEl.value?.play(action);
-}
 </script>
 
 <template>
-  <div class="stage">
-    <div class="dots" aria-hidden="true" />
-    <div class="glow" aria-hidden="true" />
-    <div class="content">
-      <bot-avatar
-        v-if="rigId"
-        ref="avatarEl"
-        :key="rigId"
-        class="avatar-el"
-        :rig="rigId"
-        track="page"
-      />
-      <bot-avatar
-        v-else-if="packUrl"
-        ref="avatarEl"
-        :key="packUrl"
-        class="avatar-el"
-        :pack="packUrl"
-        track="page"
-      />
-      <div v-else class="placeholder">
-        <slot name="empty" />
-      </div>
+  <AvatarStage>
+    <bot-avatar
+      v-if="rigId"
+      ref="avatarEl"
+      :key="rigId"
+      class="avatar-el"
+      :rig="rigId"
+      track="page"
+    />
+    <bot-avatar
+      v-else-if="packUrl"
+      ref="avatarEl"
+      :key="packUrl"
+      class="avatar-el"
+      :pack="packUrl"
+      track="page"
+    />
+    <div v-else class="placeholder">
+      <slot name="empty" />
     </div>
 
-    <div v-if="(rigId || packUrl) && (showActions || hint)" class="footer">
-      <div v-if="showActions" class="action-bar">
-        <button
-          v-for="act in ACTIONS"
-          :key="act"
-          type="button"
-          class="btn btn-sm action-pill"
-          @click="playAction(act)"
-        >
-          {{ t(`detail.actions.${act}`) }}
-        </button>
-      </div>
+    <template v-if="(rigId || packUrl) && (showActions || hint)" #footer>
+      <ActionBar v-if="showActions" :target="avatarEl" :actions="actionItems" center />
       <p v-if="hint" class="hint">{{ hint }}</p>
-    </div>
-  </div>
+    </template>
+  </AvatarStage>
 </template>
 
 <style scoped>
-.stage {
-  position: relative;
-  isolation: isolate;
-  overflow: hidden;
-  display: grid;
-  grid-template-rows: 1fr auto;
-  min-height: 360px;
-  border-radius: var(--radius-xl);
-  border: 1px solid var(--border);
-  background: linear-gradient(180deg, var(--bg-soft), var(--surface));
-}
-
-.dots {
-  position: absolute;
-  inset: 0;
-  z-index: -2;
-  background-image: radial-gradient(var(--dots) 1px, transparent 1.2px);
-  background-size: 18px 18px;
-  mask-image: radial-gradient(ellipse 75% 65% at 50% 45%, #000 30%, transparent 78%);
-}
-
-.glow {
-  position: absolute;
-  z-index: -1;
-  left: 50%;
-  top: 44%;
-  width: 72%;
-  aspect-ratio: 1;
-  translate: -50% -50%;
-  background: radial-gradient(circle at 45% 45%, var(--glow), transparent 62%),
-    radial-gradient(circle at 62% 62%, var(--glow-2), transparent 55%);
-  filter: blur(12px);
-}
-
-.content {
-  display: grid;
-  place-items: center;
-  padding: 28px 20px 14px;
-  min-width: 0;
-}
-
 .avatar-el {
   width: min(260px, 66vw);
   aspect-ratio: 1;
@@ -183,29 +132,8 @@ function playAction(action: AvatarAction) {
   max-width: 280px;
 }
 
-.footer {
-  padding: 0 16px 18px;
-  display: grid;
-  justify-items: center;
-  gap: 10px;
-}
-
-.action-bar {
-  display: flex;
-  flex-wrap: wrap;
-  justify-content: center;
-  gap: 6px;
-}
-
-.action-pill {
-  border-radius: 999px;
-  min-height: 30px;
-  padding: 0 12px;
-  font-size: 12.5px;
-}
-
 .hint {
-  font-size: 12.5px;
+  font-size: 13px;
   color: var(--text-3);
   text-align: center;
 }

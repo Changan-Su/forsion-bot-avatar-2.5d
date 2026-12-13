@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import { UiButton } from '@bot-avatar/ui';
 import { t } from '@/i18n';
 
 withDefaults(
@@ -26,23 +27,29 @@ const emit = defineEmits<{ close: []; confirm: [] }>();
     <div class="modal-panel">
       <div class="head">
         <h2>{{ title }}</h2>
-        <button type="button" class="btn btn-ghost btn-sm" :disabled="busy" @click="emit('close')">✕</button>
+        <UiButton
+          variant="ghost"
+          size="sm"
+          icon="x"
+          class="close-btn"
+          :aria-label="t('common.close')"
+          :disabled="busy"
+          @click="emit('close')"
+        />
       </div>
       <p class="desc">{{ description }}</p>
       <p v-if="error" class="alert alert-error" role="alert">{{ error }}</p>
       <div class="actions">
-        <button type="button" class="btn" :disabled="busy" @click="emit('close')">
+        <UiButton variant="secondary" :disabled="busy" @click="emit('close')">
           {{ t('common.cancel') }}
-        </button>
-        <button
-          type="button"
-          class="btn"
-          :class="danger ? 'btn-danger-solid' : 'btn-primary'"
+        </UiButton>
+        <UiButton
+          :variant="danger ? 'danger-solid' : 'primary'"
           :disabled="busy"
           @click="emit('confirm')"
         >
           {{ confirmLabel || t('common.confirm') }}
-        </button>
+        </UiButton>
       </div>
     </div>
   </div>
@@ -55,15 +62,23 @@ const emit = defineEmits<{ close: []; confirm: [] }>();
   justify-content: space-between;
   gap: 12px;
 }
+
 .head h2 {
   font-size: 18px;
-  font-weight: 700;
+  font-weight: 680;
 }
+
+.close-btn {
+  width: 30px;
+  padding: 0;
+}
+
 .desc {
   font-size: 14px;
   color: var(--text-2);
   line-height: 1.6;
 }
+
 .actions {
   display: flex;
   justify-content: flex-end;

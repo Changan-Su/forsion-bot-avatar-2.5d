@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import { Icon, UiButton } from '@bot-avatar/ui';
 import { ref } from 'vue';
 import { TAGS_MAX, checkTags, normalizeTag } from '@shared/validate';
 import { t } from '@/i18n';
@@ -65,7 +66,7 @@ function onKeydown(e: KeyboardEvent) {
           :aria-label="`Remove ${tag}`"
           @click="removeTag(tag)"
         >
-          ✕
+          <Icon name="x" :size="12" />
         </button>
       </span>
     </div>
@@ -80,14 +81,13 @@ function onKeydown(e: KeyboardEvent) {
         @keydown="onKeydown"
         @blur="addCurrent"
       />
-      <button
-        type="button"
-        class="btn"
+      <UiButton
+        variant="secondary"
         :disabled="!input.trim() || modelValue.length >= TAGS_MAX"
         @click="addCurrent"
       >
         {{ t('publish.tagsAdd') }}
-      </button>
+      </UiButton>
     </div>
 
     <p v-if="error" class="err" role="alert">{{ error }}</p>
@@ -110,11 +110,13 @@ function onKeydown(e: KeyboardEvent) {
 }
 
 .remove-btn {
+  display: inline-grid;
+  place-items: center;
   border: none;
   background: transparent;
-  padding: 0 2px;
-  font-size: 11px;
-  line-height: 1;
+  color: inherit;
+  padding: 2px;
+  cursor: pointer;
 }
 
 .entry {

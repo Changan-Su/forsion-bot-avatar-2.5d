@@ -10,7 +10,9 @@ This is a pnpm workspace.
 | `packages/vue` | `@bot-avatar/vue` | Vue 3 wrapper |
 | `packages/react` | `@bot-avatar/react` | React wrapper |
 | `packages/maker` | `@bot-avatar/maker` | Layer splitting (layered SVG or two pictures to an avatar pack), the prompts, and storage for saved avatars |
+| `packages/ui` | `@bot-avatar/ui` *(private)* | Internal design tokens, base styles, theme composable, icons, and shared Vue UI components used by Playground and Gallery |
 | `apps/playground` | none | The site: Vite + Vue 3 + TS, with the Home, Docs and Maker pages |
+| `apps/gallery` | `bot-avatar-gallery` *(private)* | Community gallery: Cloudflare Workers + Hono + D1 API and the Vue 3 SPA in `apps/gallery/web` |
 | `tools/` | none | Asset preparation scripts and check pages |
 | `assets/` | none | Rin's layers and the generated source pictures |
 
@@ -18,14 +20,18 @@ This is a pnpm workspace.
 
 ```sh
 pnpm install
-pnpm dev        # the site at http://127.0.0.1:5173
-pnpm build      # static site in apps/playground/dist (hash routing, works under any subpath)
-pnpm typecheck
+pnpm dev              # playground at http://127.0.0.1:5173
+pnpm build            # static playground site in apps/playground/dist (hash routing, works under any subpath)
+pnpm dev:gallery      # gallery Worker + D1 at http://127.0.0.1:8787 (see apps/gallery/README.md)
+pnpm dev:gallery:web  # gallery Vite HMR at http://127.0.0.1:5174 (proxies /api to 127.0.0.1:8787)
+pnpm build:gallery    # gallery SPA build in apps/gallery/dist
+pnpm test:gallery     # gallery workerd + D1 + SPA + web unit tests
+pnpm typecheck        # @bot-avatar/ui, playground, and gallery (Worker + web)
 ```
 
 The site is made of ES modules, so open it over http (`pnpm dev` or `vite preview`), not by double-clicking a `file://` page. The check pages in `tools/` are plain scripts and can be opened from `file://`.
 
-The playground talks to the community gallery (a separate site) for *Publish to the gallery* and `#/import?pack=…`. Its address is `VITE_GALLERY_ORIGIN`, read at build time (`VITE_GALLERY_ORIGIN=http://127.0.0.1:8787 pnpm dev`); the default is a placeholder until the gallery is live. A dev server also accepts packs from a gallery on `http://localhost:8787` / `http://127.0.0.1:8787` (`wrangler dev`). The code is in `apps/playground/src/lib/gallery.ts`; see [Importing from the gallery](maker.md#importing-from-the-gallery).
+The playground talks to the community gallery (`apps/gallery`) for *Publish to the gallery* and `#/import?pack=…`. Its address is `VITE_GALLERY_ORIGIN`, read at build time (`VITE_GALLERY_ORIGIN=http://127.0.0.1:8787 pnpm dev`); the default is a placeholder until the gallery is deployed. A dev server also accepts packs from a local gallery on `http://localhost:8787` / `http://127.0.0.1:8787` (`pnpm dev:gallery`). The playground bridge code is in `apps/playground/src/lib/gallery.ts`; see [Importing from the gallery](maker.md#importing-from-the-gallery) and `apps/gallery/README.md` for D1 migrations, `ADMIN_GITHUB_IDS`, and Workers deployment.
 
 ## Regenerating Rin's assets
 

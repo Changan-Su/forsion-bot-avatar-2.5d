@@ -79,12 +79,15 @@ export default () => <BotAvatar pack={mika} track="page" style={{ width: 200 }} 
 
 ```sh
 pnpm install
-pnpm dev        # 打开 http://127.0.0.1:5173
-pnpm build      # 构建到 apps/playground/dist
-pnpm typecheck
+pnpm dev              # playground 网站 http://127.0.0.1:5173
+pnpm build            # 构建 playground 到 apps/playground/dist
+pnpm dev:gallery      # 社区画廊（Cloudflare Workers + D1）http://127.0.0.1:8787
+pnpm build:gallery    # 构建社区前端到 apps/gallery/dist
+pnpm test:gallery     # 运行社区 Worker、D1、SPA 与前端测试
+pnpm typecheck        # 检查 @bot-avatar/ui、playground 和 gallery
 ```
 
-社区的地址在构建时由 `VITE_GALLERY_ORIGIN` 指定（`VITE_GALLERY_ORIGIN=https://<社区地址> pnpm build`）；社区上线前默认值只是占位。
+本 monorepo 包含可发布核心包（`packages/core`、`packages/vue`、`packages/react`、`packages/maker`）、内部共享 UI 包（`packages/ui`）、Playground（`apps/playground`）以及社区画廊应用（`apps/gallery`，详见 [apps/gallery/README.md](apps/gallery/README.md)）。社区的地址在构建时由 `VITE_GALLERY_ORIGIN` 指定（`VITE_GALLERY_ORIGIN=https://<社区地址> pnpm build`）；社区上线前默认值只是占位。
 
 ## 开源协议
 

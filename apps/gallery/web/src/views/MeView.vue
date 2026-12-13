@@ -1,10 +1,12 @@
 <script setup lang="ts">
+import { Icon, UiBadge, UiButton, UiCard } from '@bot-avatar/ui';
 import { ref, watch } from 'vue';
 import type { AvatarSummary } from '@shared/types';
 import ConfirmModal from '@/components/ConfirmModal.vue';
 import { formatDate, t } from '@/i18n';
 import { api } from '@/lib/api';
-import { authLoaded, getLoginUrl, isSignedIn, user } from '@/stores/auth';
+import { avatarStatusTone } from '@/lib/status';
+import { authLoaded, banReason, getLoginUrl, isAdmin, isBanned, isSignedIn, user } from '@/stores/auth';
 
 const items = ref<AvatarSummary[]>([]);
 const nextCursor = ref<string | null>(null);
@@ -17,6 +19,14 @@ const deleting = ref(false);
 const deleteError = ref('');
 
 let seq = 0;
+
+function canEdit(item: AvatarSummary): boolean {
+  return item.status === 'published' && !isBanned.value;
+}
+
+function canDelete(item: AvatarSummary): boolean {
+  return !isBanned.value && (item.status === 'published' || isAdmin.value);
+}
 
 async function load() {
   if (!isSignedIn.value) {
@@ -89,10 +99,19 @@ async function confirmDelete() {
         <h1>{{ t('me.title') }}</h1>
         <p>{{ t('me.subtitle') }}</p>
       </div>
-      <RouterLink v-if="isSignedIn" to="/publish" class="btn btn-primary">
-        + {{ t('me.publishNew') }}
-      </RouterLink>
+      <UiButton v-if="isSignedIn && !isBanned" to="/publish" variant="primary" icon="plus">
+        {{ t('me.publishNew') }}
+      </UiButton>
     </header>
+
+    <div v-if="isBanned" class="alert alert-error ban-banner" role="alert" data-testid="me-banned-banner">
+      <Icon name="ban" :size="18" class="ban-icon" />
+      <div class="ban-copy">
+        <strong>{{ t('common.accountBannedTitle') }}</strong>
+        <p>{{ t('common.accountBannedDesc') }}</p>
+        <p v-if="banReason">{{ t('common.accountBannedReason', { reason: banReason }) }}</p>
+      </div>
+    </div>
 
     <div v-if="!authLoaded || loading" class="loading-box">
       <div class="spinner" aria-hidden="true" />
@@ -102,27 +121,31 @@ async function confirmDelete() {
     <div v-else-if="!isSignedIn" class="empty-state">
       <h2>{{ t('me.signInTitle') }}</h2>
       <p>{{ t('me.signInDesc') }}</p>
-      <a :href="getLoginUrl('/me')" class="btn btn-primary">{{ t('site.signIn') }}</a>
+      <UiButton :href="getLoginUrl('/me')" variant="primary" icon="github">{{ t('site.signIn') }}</UiButton>
     </div>
 
     <div v-else-if="error && !items.length" class="empty-state" role="alert">
       <h2>{{ t('common.unknownError') }}</h2>
       <p>{{ error }}</p>
-      <button type="button" class="btn btn-primary" @click="load">{{ t('common.retry') }}</button>
+      <UiButton variant="primary" @click="load">{{ t('common.retry') }}</UiButton>
     </div>
 
     <div v-else-if="!items.length" class="empty-state">
       <h2>{{ t('me.emptyTitle') }}</h2>
       <p>{{ t('me.emptyDesc') }}</p>
-      <RouterLink to="/publish" class="btn btn-primary">{{ t('me.publishNew') }}</RouterLink>
+      <UiButton v-if="!isBanned" to="/publish" variant="primary" icon="plus">
+        {{ t('me.publishNew') }}
+      </UiButton>
     </div>
 
     <template v-else>
       <div class="list">
-        <article
+        <UiCard
           v-for="item in items"
           :key="item.id"
-          class="row-card card"
+          tag="article"
+          pad="sm"
+          class="row-card"
           :data-avatar-id="item.id"
           :data-avatar-status="item.status"
         >
@@ -135,21 +158,24 @@ async function confirmDelete() {
               <RouterLink :to="`/a/${encodeURIComponent(item.id)}`" class="name">
                 {{ item.name }}
               </RouterLink>
-              <span class="badge" :class="`badge-${item.status}`" data-testid="avatar-status-badge">
+              <UiBadge :tone="avatarStatusTone(item.status)" data-testid="avatar-status-badge">
                 {{ t(`common.status.${item.status}`) }}
-              </span>
+              </UiBadge>
             </div>
 
             <p v-if="item.description" class="desc">{{ item.description }}</p>
 
             <div class="meta-line">
-              <span>♥ {{ item.likeCount }}</span>
+              <span class="likes-meta">
+                <Icon name="heart" :size="12" filled class="heart" />
+                <span>{{ item.likeCount }}</span>
+              </span>
               <span>·</span>
               <span>{{ t('common.updatedAt', { date: formatDate(item.updatedAt) }) }}</span>
-              <span v-if="item.status === 'hidden'" class="status-note warn">
+              <span v-if="item.status === 'hidden'" class="status-note warn" data-testid="me-status-note">
                 · {{ t('me.hiddenNote') }}
               </span>
-              <span v-else-if="item.status === 'removed'" class="status-note danger">
+              <span v-else-if="item.status === 'removed'" class="status-note danger" data-testid="me-status-note">
                 · {{ t('me.removedNote') }}
               </span>
             </div>
@@ -160,33 +186,39 @@ async function confirmDelete() {
           </div>
 
           <div class="actions">
-            <RouterLink :to="`/a/${encodeURIComponent(item.id)}`" class="btn btn-sm">
+            <UiButton :to="`/a/${encodeURIComponent(item.id)}`" size="sm" variant="secondary">
               {{ t('me.view') }}
-            </RouterLink>
-            <RouterLink
-              v-if="item.status !== 'removed'"
+            </UiButton>
+            <UiButton
+              v-if="canEdit(item)"
               :to="`/a/${encodeURIComponent(item.id)}/edit`"
-              class="btn btn-sm"
+              size="sm"
+              variant="secondary"
+              icon="edit"
+              data-testid="me-edit-btn"
             >
               {{ t('me.edit') }}
-            </RouterLink>
-            <button
-              type="button"
-              class="btn btn-sm btn-danger"
+            </UiButton>
+            <UiButton
+              v-if="canDelete(item)"
+              size="sm"
+              variant="danger"
+              icon="trash"
+              data-testid="me-delete-btn"
               @click="() => { deleteError = ''; deleteTarget = item; }"
             >
               {{ t('me.delete') }}
-            </button>
+            </UiButton>
           </div>
-        </article>
+        </UiCard>
       </div>
 
       <p v-if="error" class="alert alert-error" role="alert">{{ error }}</p>
 
       <div v-if="nextCursor" class="pager">
-        <button type="button" class="btn" :disabled="loadingMore" @click="loadMore">
+        <UiButton variant="secondary" :disabled="loadingMore" @click="loadMore">
           {{ loadingMore ? t('common.loadingMore') : t('common.loadMore') }}
-        </button>
+        </UiButton>
       </div>
     </template>
 
@@ -221,13 +253,30 @@ async function confirmDelete() {
 
 .page-head h1 {
   font-size: clamp(24px, 3vw, 30px);
-  font-weight: 800;
+  font-weight: 720;
+  letter-spacing: -0.02em;
 }
 
 .page-head p {
   margin-top: 4px;
   color: var(--text-2);
   font-size: 14.5px;
+}
+
+.ban-banner {
+  display: flex;
+  align-items: flex-start;
+  gap: 12px;
+}
+
+.ban-icon {
+  margin-top: 2px;
+  flex: none;
+}
+
+.ban-copy {
+  display: grid;
+  gap: 4px;
 }
 
 .loading-box {
@@ -249,7 +298,6 @@ async function confirmDelete() {
   grid-template-columns: 88px minmax(0, 1fr) auto;
   gap: 16px;
   align-items: center;
-  padding: 14px;
 }
 
 .thumb-link {
@@ -282,7 +330,7 @@ async function confirmDelete() {
 
 .name {
   font-size: 16px;
-  font-weight: 700;
+  font-weight: 680;
   overflow-wrap: anywhere;
 }
 
@@ -306,6 +354,16 @@ async function confirmDelete() {
   gap: 6px;
   font-size: 12.5px;
   color: var(--text-3);
+}
+
+.likes-meta {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+}
+
+.heart {
+  color: var(--danger);
 }
 
 .status-note.warn {
