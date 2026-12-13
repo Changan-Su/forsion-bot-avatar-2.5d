@@ -18,7 +18,7 @@ const copy = computed(() =>
         loginPlaceholder: '例如 alice 或 admin-user',
         submit: '以此开发用户登录',
         signingIn: '登录中…',
-        hint: '请确保 wrangler dev 的 .dev.vars 中设置了 DEV_LOGIN=1；若需测试 /admin，请填写 ADMIN_LOGINS 中的用户名。',
+        hint: '请确保 wrangler dev 的 .dev.vars 中设置了 DEV_LOGIN=1（仅 localhost/127.0.0.1 可用）；若需测试 /admin，请将返回的 githubId 加入 ADMIN_GITHUB_IDS。',
       }
     : {
         title: 'Local Dev Sign-In',
@@ -27,7 +27,7 @@ const copy = computed(() =>
         loginPlaceholder: 'e.g. alice or admin-user',
         submit: 'Sign in as dev user',
         signingIn: 'Signing in…',
-        hint: 'Ensure DEV_LOGIN=1 is set in .dev.vars for wrangler dev. Match ADMIN_LOGINS to test /admin.',
+        hint: 'Ensure DEV_LOGIN=1 is set in .dev.vars for wrangler dev (localhost/127.0.0.1 only). Add the returned githubId to ADMIN_GITHUB_IDS to test /admin.',
       },
 );
 

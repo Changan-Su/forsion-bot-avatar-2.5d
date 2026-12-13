@@ -1,5 +1,15 @@
 import { describe, expect, it } from 'vitest';
-import { checkName, checkPack, checkTags, MAX_PACK_BYTES, parseImageDataUrl } from '../src/shared/validate';
+import {
+  checkName,
+  checkPack,
+  checkTags,
+  MAX_META_BYTES,
+  MAX_PACK_BYTES,
+  MAX_RIG_BYTES,
+  MAX_STRUCT_DEPTH,
+  MAX_STRUCT_NODES,
+  parseImageDataUrl,
+} from '../src/shared/validate';
 import { pack, smallPack, tinyWebp } from './helpers';
 
 describe('checkPack', () => {
@@ -72,6 +82,50 @@ describe('checkPack', () => {
     const p = smallPack();
     (p.layers as Record<string, unknown>).extra = tinyWebp();
     expect(checkPack(p)).toMatchObject({ ok: false, code: 'invalid_pack' });
+  });
+
+  it('rejects deeply nested rig or meta objects', () => {
+    let deep: Record<string, unknown> = { leaf: 1 };
+    for (let i = 0; i < MAX_STRUCT_DEPTH; i++) deep = { nested: deep };
+
+    const badRig = smallPack();
+    badRig.rig = deep;
+    expect(checkPack(badRig)).toMatchObject({ ok: false, code: 'invalid_pack' });
+
+    const badMeta = smallPack();
+    badMeta.meta = deep;
+    expect(checkPack(badMeta)).toMatchObject({ ok: false, code: 'invalid_pack' });
+  });
+
+  it('rejects rig or meta objects with excessive keys/elements', () => {
+    const wide: Record<string, unknown> = {};
+    for (let i = 0; i <= MAX_STRUCT_NODES; i++) wide[`k${i}`] = i;
+
+    const badRig = smallPack();
+    badRig.rig = wide;
+    expect(checkPack(badRig)).toMatchObject({ ok: false, code: 'invalid_pack' });
+
+    const badMeta = smallPack();
+    badMeta.meta = { list: Array.from({ length: MAX_STRUCT_NODES + 1 }, (_, i) => i) };
+    expect(checkPack(badMeta)).toMatchObject({ ok: false, code: 'invalid_pack' });
+  });
+
+  it('rejects oversized rig, meta, name, or created fields inside a <1MB pack', () => {
+    const bigRig = smallPack();
+    bigRig.rig = { junk: 'a'.repeat(MAX_RIG_BYTES + 1) };
+    expect(checkPack(bigRig)).toMatchObject({ ok: false, code: 'invalid_pack' });
+
+    const bigMeta = smallPack();
+    bigMeta.meta = { junk: 'b'.repeat(MAX_META_BYTES + 1) };
+    expect(checkPack(bigMeta)).toMatchObject({ ok: false, code: 'invalid_pack' });
+
+    const bigName = smallPack();
+    bigName.name = 'x'.repeat(200);
+    expect(checkPack(bigName)).toMatchObject({ ok: false, code: 'invalid_pack' });
+
+    const bigCreated = smallPack();
+    bigCreated.created = '2026-01-01'.repeat(20);
+    expect(checkPack(bigCreated)).toMatchObject({ ok: false, code: 'invalid_pack' });
   });
 });
 

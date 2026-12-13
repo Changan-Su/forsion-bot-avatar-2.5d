@@ -1,8 +1,9 @@
 // GitHub OAuth (web application flow) and the current-user endpoints.
-import { Hono } from 'hono';
+import { Hono, type Context } from 'hono';
 import type { AppEnv } from '../app';
 import { fail } from '../errors';
-import { currentUser } from '../http';
+import { clientIp, currentUser } from '../http';
+import { enforceRateLimit } from '../rate-limit';
 import { endSession, randomToken, setOAuthState, startSession, takeOAuthState } from '../session';
 import type { MeResponse } from '../shared/types';
 
@@ -38,10 +39,38 @@ export async function upsertUser(db: D1Database, gh: GitHubUser): Promise<number
   return row!.id;
 }
 
+const LOOPBACK_HOSTS = new Set(['localhost', '127.0.0.1']);
+const LOOPBACK_IPS = new Set(['127.0.0.1', '::1', '::ffff:127.0.0.1']);
+
+/** Deterministic synthetic GitHub user ID for local dev login (far above real GitHub IDs). */
+export function devGithubIdForLogin(login: string): number {
+  let hash = 0;
+  for (const ch of login.toLowerCase()) hash = (hash * 31 + ch.charCodeAt(0)) >>> 0;
+  return 9_000_000_000 + hash;
+}
+
+/**
+ * Even when DEV_LOGIN=1, only allow requests targeting localhost / 127.0.0.1 and reject any
+ * request forwarded by Cloudflare from a non-loopback client IP.
+ */
+function isLoopbackDevRequest(c: Context<AppEnv>): boolean {
+  let hostname: string;
+  try {
+    hostname = new URL(c.req.url).hostname.toLowerCase();
+  } catch {
+    return false;
+  }
+  if (!LOOPBACK_HOSTS.has(hostname)) return false;
+  const cfIp = c.req.header('cf-connecting-ip')?.trim().toLowerCase();
+  if (cfIp && !LOOPBACK_IPS.has(cfIp)) return false;
+  return true;
+}
+
 export const auth = new Hono<AppEnv>();
 
 /** GET /api/auth/login?returnTo=/path — redirects to GitHub. */
 auth.get('/auth/login', async (c) => {
+  await enforceRateLimit(c, 'login', `ip:${clientIp(c)}`);
   if (!c.env.GITHUB_CLIENT_ID) fail('internal', 'GITHUB_CLIENT_ID is not configured');
   const state = randomToken();
   await setOAuthState(c, state, safeReturnTo(c.req.query('returnTo')));
@@ -104,24 +133,40 @@ auth.post('/auth/logout', (c) => {
 auth.get('/me', async (c) => {
   const user = await currentUser(c);
   const body: MeResponse = {
-    user: user ? { login: user.login, avatarUrl: user.avatarUrl, isAdmin: user.isAdmin } : null,
+    user: user
+      ? {
+          login: user.login,
+          avatarUrl: user.avatarUrl,
+          isAdmin: user.isAdmin,
+          banned: user.banned,
+          bannedAt: user.bannedAt,
+          banReason: user.banReason,
+        }
+      : null,
   };
   c.header('cache-control', 'no-store');
   return c.json(body);
 });
 
 /**
- * POST /api/dev/login { login } — local development only (DEV_LOGIN=1): signs in as a fake
- * GitHub user without OAuth, so the front end can be tried without an OAuth app.
+ * POST /api/dev/login { login, githubId? } — local development only (DEV_LOGIN=1 on loopback
+ * host): signs in as a fake GitHub user without OAuth, so the front end can be tried locally.
  */
 auth.post('/dev/login', async (c) => {
-  if (c.env.DEV_LOGIN !== '1') fail('not_found', 'not found');
-  const body = (await c.req.json().catch(() => ({}))) as { login?: unknown };
+  if (c.env.DEV_LOGIN !== '1' || !isLoopbackDevRequest(c)) fail('not_found', 'not found');
+  await enforceRateLimit(c, 'login', `ip:${clientIp(c)}`);
+  const body = (await c.req.json().catch(() => ({}))) as { login?: unknown; githubId?: unknown };
   const login = typeof body.login === 'string' && /^[A-Za-z0-9-]{1,39}$/.test(body.login) ? body.login : 'dev-user';
-  // Fake GitHub ids live far above real ones so they never collide.
-  let hash = 0;
-  for (const ch of login.toLowerCase()) hash = (hash * 31 + ch.charCodeAt(0)) >>> 0;
-  const id = await upsertUser(c.env.DB, { id: 9_000_000_000 + hash, login, avatar_url: null });
+  let githubId: number;
+  if (body.githubId !== undefined) {
+    if (typeof body.githubId !== 'number' || !Number.isSafeInteger(body.githubId) || body.githubId <= 0) {
+      fail('bad_request', 'githubId must be a positive integer');
+    }
+    githubId = body.githubId as number;
+  } else {
+    githubId = devGithubIdForLogin(login);
+  }
+  const id = await upsertUser(c.env.DB, { id: githubId, login, avatar_url: null });
   await startSession(c, id);
-  return c.json({ ok: true, login });
+  return c.json({ ok: true, login, githubId });
 });

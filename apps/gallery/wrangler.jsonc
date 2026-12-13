@@ -23,7 +23,7 @@
   "vars": {
     // Origins allowed to fetch packs cross-origin (the bot-avatar playground). Comma separated.
     "PLAYGROUND_ORIGINS": "https://bot-avatar.com,http://localhost:5173,http://127.0.0.1:5173",
-    // GitHub logins with admin rights. Comma separated. Can also be set as a secret.
-    "ADMIN_LOGINS": ""
+    // Immutable numeric GitHub user IDs with admin rights. Comma separated. Can also be set as a secret.
+    "ADMIN_GITHUB_IDS": ""
   }
 }

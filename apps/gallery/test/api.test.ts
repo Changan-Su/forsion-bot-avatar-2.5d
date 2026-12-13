@@ -1,8 +1,16 @@
 import { env } from 'cloudflare:workers';
 import { beforeEach, describe, expect, it } from 'vitest';
-import type { AvatarDetail, AvatarListResponse, LikeResponse, MeResponse, ReportListResponse, TagsResponse } from '../src/shared/types';
+import type {
+  AdminUserBanResponse,
+  AvatarDetail,
+  AvatarListResponse,
+  LikeResponse,
+  MeResponse,
+  ReportListResponse,
+  TagsResponse,
+} from '../src/shared/types';
 import { MAX_BODY_BYTES } from '../src/shared/validate';
-import { call, json, login, pack, publish, resetDb, smallPack, tinyWebp } from './helpers';
+import { call, DEV_ORIGIN, json, login, pack, publish, resetDb, smallPack, tinyWebp } from './helpers';
 
 beforeEach(resetDb);
 
@@ -12,15 +20,50 @@ describe('session', () => {
     expect(await json<MeResponse>(res)).toEqual({ user: null });
   });
 
-  it('signs in (dev login) and knows admins from ADMIN_LOGINS, case-insensitively', async () => {
+  it('signs in (dev login) and resolves admins strictly from immutable ADMIN_GITHUB_IDS', async () => {
     const alice = await login('alice');
-    expect((await json<MeResponse>(await call('/api/me', { cookie: alice }))).user).toMatchObject({ login: 'alice', isAdmin: false });
+    expect((await json<MeResponse>(await call('/api/me', { cookie: alice }))).user).toMatchObject({
+      login: 'alice',
+      isAdmin: false,
+      banned: false,
+      bannedAt: null,
+      banReason: null,
+    });
     const admin = await login('admin-user');
-    expect((await json<MeResponse>(await call('/api/me', { cookie: admin }))).user).toMatchObject({ isAdmin: true });
+    expect((await json<MeResponse>(await call('/api/me', { cookie: admin }))).user).toMatchObject({
+      isAdmin: true,
+      banned: false,
+    });
+
+    // Explicit numeric admin ID keeps admin rights even after renaming GitHub login.
+    const adminOriginal = await login('orig-admin', 10001);
+    expect((await json<MeResponse>(await call('/api/me', { cookie: adminOriginal }))).user).toMatchObject({
+      login: 'orig-admin',
+      isAdmin: true,
+    });
+    const adminRenamed = await login('renamed-admin', 10001);
+    expect((await json<MeResponse>(await call('/api/me', { cookie: adminRenamed }))).user).toMatchObject({
+      login: 'renamed-admin',
+      isAdmin: true,
+    });
+
+    // Another user claiming the old admin login (or "Admin-User") with a non-admin github_id is NOT admin.
+    const imposter = await login('orig-admin', 20002);
+    expect((await json<MeResponse>(await call('/api/me', { cookie: imposter }))).user).toMatchObject({
+      login: 'orig-admin',
+      isAdmin: false,
+    });
+    const imposter2 = await login('Admin-User', 20003);
+    expect((await json<MeResponse>(await call('/api/me', { cookie: imposter2 }))).user).toMatchObject({
+      login: 'Admin-User',
+      isAdmin: false,
+    });
+    expect((await call('/api/admin/reports', { cookie: imposter2 })).status).toBe(403);
   });
 
   it('sets the session cookie HttpOnly, SameSite=Lax and Secure on https', async () => {
-    const res = await call('/api/dev/login', { body: { login: 'alice' } });
+    const res = await call('/api/dev/login', { baseUrl: DEV_ORIGIN, body: { login: 'alice' } });
+    expect(res.status).toBe(200);
     const set = res.headers.get('set-cookie') ?? '';
     expect(set).toMatch(/HttpOnly/i);
     expect(set).toMatch(/SameSite=Lax/i);
@@ -192,17 +235,44 @@ describe('editing and deleting', () => {
     expect((await call(`/api/avatars/${b.id}`, { method: 'DELETE', cookie: admin })).status).toBe(204);
   });
 
-  it('deletes likes, tags and reports with the avatar', async () => {
+  it('deletes likes and tags on clean author delete, and preserves reports when admin deletes', async () => {
     const alice = await login('alice');
     const bob = await login('bob');
-    const a = await publish(alice);
-    await call(`/api/avatars/${a.id}/like`, { method: 'POST', cookie: bob });
-    await call(`/api/avatars/${a.id}/report`, { cookie: bob, body: { reason: 'other' } });
-    await call(`/api/avatars/${a.id}`, { method: 'DELETE', cookie: alice });
-    for (const t of ['likes', 'reports', 'avatar_tags']) {
+    const admin = await login('admin-user');
+
+    // Clean published avatar (no reports): author can delete it; likes & tags are cleaned up.
+    const clean = await publish(alice);
+    await call(`/api/avatars/${clean.id}/like`, { method: 'POST', cookie: bob });
+    expect((await call(`/api/avatars/${clean.id}`, { method: 'DELETE', cookie: alice })).status).toBe(204);
+    for (const t of ['likes', 'avatar_tags']) {
       const n = await env.DB.prepare(`SELECT COUNT(*) AS n FROM ${t}`).first<{ n: number }>();
       expect(n?.n, t).toBe(0);
     }
+
+    // Reported avatar: author is forbidden from deleting it to prevent evidence destruction.
+    const reported = await publish(alice, { name: 'ReportedBot' });
+    await call(`/api/avatars/${reported.id}/like`, { method: 'POST', cookie: bob });
+    const rep = await call(`/api/avatars/${reported.id}/report`, { cookie: bob, body: { reason: 'copyright' } });
+    expect(rep.status).toBe(201);
+    expect((await call(`/api/avatars/${reported.id}`, { method: 'DELETE', cookie: alice })).status).toBe(403);
+
+    // Even if an admin deletes the avatar, the report audit record is preserved (never cascade-wiped).
+    expect((await call(`/api/avatars/${reported.id}`, { method: 'DELETE', cookie: admin })).status).toBe(204);
+    expect((await call(`/api/avatars/${reported.id}`)).status).toBe(404);
+    const reportsCount = await env.DB.prepare('SELECT COUNT(*) AS n FROM reports WHERE avatar_id = ?')
+      .bind(reported.id)
+      .first<{ n: number }>();
+    expect(reportsCount?.n).toBe(1);
+
+    const queue = await json<ReportListResponse>(await call('/api/admin/reports?status=all', { cookie: admin }));
+    expect(queue.items).toHaveLength(1);
+    expect(queue.items[0].avatar).toMatchObject({
+      id: reported.id,
+      name: 'ReportedBot',
+      status: 'removed',
+      deleted: true,
+      author: { login: 'alice' },
+    });
   });
 });
 
@@ -283,17 +353,40 @@ describe('listing', () => {
 });
 
 describe('thumbnail', () => {
-  it('serves the flat picture as an image with a long cache when versioned', async () => {
+  it('serves published thumbnails with short max-age + ETag (no immutable) and no-store when moderated', async () => {
     const alice = await login('alice');
+    const admin = await login('admin-user');
     const a = await publish(alice, { pack: pack() });
     const res = await call(a.thumbUrl);
     expect(res.status).toBe(200);
     expect(res.headers.get('content-type')).toBe('image/webp');
-    expect(res.headers.get('cache-control')).toContain('immutable');
+    const cc = res.headers.get('cache-control') ?? '';
+    expect(cc).toBe('public, max-age=300');
+    expect(cc).not.toContain('immutable');
+    expect(cc).not.toContain('31536000');
     const bytes = new Uint8Array(await res.arrayBuffer());
     expect(String.fromCharCode(...bytes.subarray(8, 12))).toBe('WEBP');
     const etag = res.headers.get('etag')!;
     expect((await call(a.thumbUrl, { headers: { 'if-none-match': etag } })).status).toBe(304);
+
+    // Admin hide rotates updated_at and makes public thumb return 404 + Cache-Control: no-store even with old ETag.
+    const hideRes = await call(`/api/admin/avatars/${a.id}/status`, { cookie: admin, body: { action: 'hide' } });
+    expect(hideRes.status).toBe(200);
+    const hiddenThumb = await call(a.thumbUrl, { headers: { 'if-none-match': etag } });
+    expect(hiddenThumb.status).toBe(404);
+    expect(hiddenThumb.headers.get('cache-control')).toContain('no-store');
+
+    const hiddenPack = await call(a.packUrl);
+    expect(hiddenPack.status).toBe(410);
+    expect(hiddenPack.headers.get('cache-control')).toContain('no-store');
+
+    // Admin restore advances updated_at again so the ETag changes.
+    await call(`/api/admin/avatars/${a.id}/status`, { cookie: admin, body: { action: 'restore' } });
+    const restoredDetail = await json<AvatarDetail>(await call(`/api/avatars/${a.id}`));
+    expect(restoredDetail.thumbUrl).not.toBe(a.thumbUrl);
+    const restoredThumb = await call(restoredDetail.thumbUrl, { headers: { 'if-none-match': etag } });
+    expect(restoredThumb.status).toBe(200);
+    expect(restoredThumb.headers.get('etag')).not.toBe(etag);
   });
 });
 
@@ -363,9 +456,12 @@ describe('reports and moderation', () => {
       // The author still sees it (and its thumbnail) on their own page.
       expect((await call(`/api/avatars/${a.id}`, { cookie: alice })).status).toBe(200);
       expect((await call(a.thumbUrl, { cookie: alice })).status).toBe(200);
+      // Hidden and removed avatars cannot be edited or deleted by the author (evidence protection).
+      expect(
+        (await call(`/api/avatars/${a.id}`, { method: 'PATCH', cookie: alice, body: { name: 'tampered', status: 'published', pack: smallPack('clean') } })).status,
+      ).toBe(403);
+      expect((await call(`/api/avatars/${a.id}`, { method: 'DELETE', cookie: alice })).status).toBe(403);
     }
-    // A removed avatar can't be edited back into shape by its author.
-    expect((await call(`/api/avatars/${a.id}`, { method: 'PATCH', cookie: alice, body: { name: 'x' } })).status).toBe(403);
 
     const resolved = await call(`/api/admin/reports/${reports.items[0].id}`, { cookie: admin, body: { action: 'resolve' } });
     expect(await json(resolved)).toMatchObject({ status: 'resolved' });
@@ -382,6 +478,244 @@ describe('reports and moderation', () => {
     const a = await publish(await login('alice'));
     expect((await call(`/api/admin/avatars/${a.id}/status`, { cookie: admin, body: { action: 'nuke' } })).status).toBe(400);
     expect((await call(`/api/admin/avatars/nope/status`, { cookie: admin, body: { action: 'hide' } })).status).toBe(404);
+  });
+
+  it('allows re-reporting after a dismissed report once the author modifies the avatar, while blocking duplicate open reports', async () => {
+    const alice = await login('alice');
+    const bob = await login('bob');
+    const admin = await login('admin-user');
+    const a = await publish(alice, { name: 'Original', pack: smallPack('v1') });
+
+    // Initial report on revision 1.
+    const r1 = await call(`/api/avatars/${a.id}/report`, { cookie: bob, body: { reason: 'inappropriate', detail: 'v1' } });
+    expect(r1.status).toBe(201);
+    const { id: r1Id } = await json<{ id: number }>(r1);
+
+    // Duplicate open report on revision 1 -> 409.
+    expect((await call(`/api/avatars/${a.id}/report`, { cookie: bob, body: { reason: 'other' } })).status).toBe(409);
+
+    // Even if author edits while Bob's report is still open, Bob cannot stack another open report -> 409.
+    expect((await call(`/api/avatars/${a.id}`, { method: 'PATCH', cookie: alice, body: { name: 'Rev2' } })).status).toBe(200);
+    expect((await call(`/api/avatars/${a.id}/report`, { cookie: bob, body: { reason: 'other' } })).status).toBe(409);
+
+    // Admin dismisses r1 (which was filed on revision 1).
+    expect((await call(`/api/admin/reports/${r1Id}`, { cookie: admin, body: { action: 'dismiss' } })).status).toBe(200);
+
+    // Now Bob can report revision 2 (since r1 is dismissed and content changed)!
+    const r2 = await call(`/api/avatars/${a.id}/report`, { cookie: bob, body: { reason: 'copyright', detail: 'v2' } });
+    expect(r2.status).toBe(201);
+    const { id: r2Id } = await json<{ id: number }>(r2);
+
+    // Dismiss r2 without author editing again -> Bob still cannot spam reports on the same revision 2.
+    expect((await call(`/api/admin/reports/${r2Id}`, { cookie: admin, body: { action: 'dismiss' } })).status).toBe(200);
+    expect((await call(`/api/avatars/${a.id}/report`, { cookie: bob, body: { reason: 'copyright' } })).status).toBe(409);
+
+    // Author replaces the pack (revision 3) -> Bob can report again!
+    expect((await call(`/api/avatars/${a.id}`, { method: 'PATCH', cookie: alice, body: { pack: smallPack('v3') } })).status).toBe(200);
+    const r3 = await call(`/api/avatars/${a.id}/report`, { cookie: bob, body: { reason: 'inappropriate', detail: 'replaced pack' } });
+    expect(r3.status).toBe(201);
+
+    const openReports = await json<ReportListResponse>(await call('/api/admin/reports?status=open', { cookie: admin }));
+    expect(openReports.items).toHaveLength(1);
+    expect(openReports.items[0]).toMatchObject({ avatarRevision: 3, detail: 'replaced pack' });
+  });
+
+  it('bans and unbans users, hides their published avatars on ban, and blocks all write endpoints for banned users', async () => {
+    const alice = await login('alice');
+    const bob = await login('bob');
+    const admin = await login('admin-user');
+    const aliceAvatar = await publish(alice, { name: 'AliceBot' });
+    const bobAvatar = await publish(bob, { name: 'BobBot' });
+
+    await call(`/api/avatars/${aliceAvatar.id}/report`, { cookie: bob, body: { reason: 'inappropriate' } });
+    const reports = await json<ReportListResponse>(await call('/api/admin/reports', { cookie: admin }));
+    const aliceId = reports.items[0].avatar.author.id;
+    expect(aliceId).toBeGreaterThan(0);
+    expect(reports.items[0].avatar.author.banned).toBe(false);
+
+    // Non-admin cannot ban.
+    expect((await call(`/api/admin/users/${aliceId}/ban`, { cookie: bob, body: { action: 'ban' } })).status).toBe(403);
+
+    // Admin cannot ban themselves.
+    const adminRow = await env.DB.prepare("SELECT id FROM users WHERE login = 'admin-user'").first<{ id: number }>();
+    expect((await call(`/api/admin/users/${adminRow!.id}/ban`, { cookie: admin, body: { action: 'ban' } })).status).toBe(400);
+
+    // Admin bans Alice; her published avatars are automatically hidden.
+    const banRes = await call(`/api/admin/users/${aliceId}/ban`, {
+      cookie: admin,
+      body: { action: 'ban', reason: 'repeated abuse' },
+    });
+    expect(banRes.status).toBe(200);
+    expect(await json<AdminUserBanResponse>(banRes)).toMatchObject({
+      id: aliceId,
+      login: 'alice',
+      banned: true,
+      banReason: 'repeated abuse',
+      hiddenAvatarsCount: 1,
+    });
+
+    // Public list no longer shows Alice's avatar; /api/me and /api/admin/reports expose ban status.
+    expect((await json<AvatarListResponse>(await call('/api/avatars'))).items.map((i) => i.id)).toEqual([bobAvatar.id]);
+    expect((await json<MeResponse>(await call('/api/me', { cookie: alice }))).user).toMatchObject({
+      login: 'alice',
+      banned: true,
+      banReason: 'repeated abuse',
+    });
+    const afterBanReports = await json<ReportListResponse>(await call('/api/admin/reports', { cookie: admin }));
+    expect(afterBanReports.items[0].avatar).toMatchObject({
+      status: 'hidden',
+      author: { id: aliceId, banned: true, banReason: 'repeated abuse' },
+    });
+
+    // All write endpoints return 403 for banned Alice.
+    const bannedWrites: [string, string, unknown?][] = [
+      ['POST', '/api/avatars', { name: 'new', pack: smallPack(), agreeDisclaimer: true }],
+      ['PATCH', `/api/avatars/${aliceAvatar.id}`, { name: 'edit' }],
+      ['DELETE', `/api/avatars/${aliceAvatar.id}`],
+      ['POST', `/api/avatars/${bobAvatar.id}/like`],
+      ['DELETE', `/api/avatars/${bobAvatar.id}/like`],
+      ['POST', `/api/avatars/${bobAvatar.id}/report`, { reason: 'other' }],
+    ];
+    for (const [method, path, body] of bannedWrites) {
+      const res = await call(path, { method, cookie: alice, body });
+      expect(res.status, `${method} ${path}`).toBe(403);
+      expect((await json(res)).error.code).toBe('forbidden');
+    }
+
+    // Banned user can still read /api/me/avatars and log out.
+    expect((await call('/api/me/avatars', { cookie: alice })).status).toBe(200);
+
+    // Admin unbans Alice -> she can write again.
+    const unbanRes = await call(`/api/admin/users/${aliceId}/ban`, {
+      cookie: admin,
+      body: { action: 'unban' },
+    });
+    expect(unbanRes.status).toBe(200);
+    expect(await json<AdminUserBanResponse>(unbanRes)).toMatchObject({ banned: false, banReason: null });
+    expect((await json<MeResponse>(await call('/api/me', { cookie: alice }))).user).toMatchObject({
+      banned: false,
+      bannedAt: null,
+      banReason: null,
+    });
+    expect((await call(`/api/avatars/${bobAvatar.id}/like`, { method: 'POST', cookie: alice })).status).toBe(200);
+  });
+});
+
+describe('rate limiting and publish quotas', () => {
+  async function withEnv(patch: Record<string, string | undefined>, fn: () => Promise<void>) {
+    const prev: Record<string, string | undefined> = {};
+    const target = env as unknown as Record<string, string | undefined>;
+    for (const [k, v] of Object.entries(patch)) {
+      prev[k] = target[k];
+      target[k] = v;
+    }
+    try {
+      await fn();
+    } finally {
+      for (const [k, v] of Object.entries(prev)) target[k] = v;
+    }
+  }
+
+  it('rate-limits publish, edit, like, and report per user with 429 + Retry-After', async () => {
+    await withEnv(
+      { RATE_LIMIT_PUBLISH: '2', RATE_LIMIT_EDIT: '2', RATE_LIMIT_LIKE: '2', RATE_LIMIT_REPORT: '1' },
+      async () => {
+        const alice = await login('alice');
+        const bob = await login('bob');
+
+        // Publish rate limit (2 allowed, 3rd -> 429)
+        const a1 = await publish(alice, { name: 'a1' });
+        const a2 = await publish(alice, { name: 'a2' });
+        const pubOver = await call('/api/avatars', {
+          cookie: alice,
+          body: { name: 'a3', pack: smallPack(), agreeDisclaimer: true },
+        });
+        expect(pubOver.status).toBe(429);
+        expect(Number(pubOver.headers.get('retry-after'))).toBeGreaterThan(0);
+        expect((await json(pubOver)).error.code).toBe('rate_limited');
+        // Another user has an independent bucket.
+        expect((await publish(bob, { name: 'b1' })).id).toBeTruthy();
+
+        // Edit rate limit (2 allowed, 3rd -> 429)
+        expect((await call(`/api/avatars/${a1.id}`, { method: 'PATCH', cookie: alice, body: { name: 'e1' } })).status).toBe(200);
+        expect((await call(`/api/avatars/${a1.id}`, { method: 'PATCH', cookie: alice, body: { name: 'e2' } })).status).toBe(200);
+        const editOver = await call(`/api/avatars/${a1.id}`, { method: 'PATCH', cookie: alice, body: { name: 'e3' } });
+        expect(editOver.status).toBe(429);
+        expect(Number(editOver.headers.get('retry-after'))).toBeGreaterThan(0);
+
+        // Like rate limit (2 allowed, 3rd -> 429)
+        expect((await call(`/api/avatars/${a1.id}/like`, { method: 'POST', cookie: bob })).status).toBe(200);
+        expect((await call(`/api/avatars/${a1.id}/like`, { method: 'DELETE', cookie: bob })).status).toBe(200);
+        const likeOver = await call(`/api/avatars/${a1.id}/like`, { method: 'POST', cookie: bob });
+        expect(likeOver.status).toBe(429);
+        expect(Number(likeOver.headers.get('retry-after'))).toBeGreaterThan(0);
+
+        // Report rate limit (1 allowed, 2nd on another avatar -> 429)
+        expect((await call(`/api/avatars/${a1.id}/report`, { cookie: bob, body: { reason: 'other' } })).status).toBe(201);
+        const repOver = await call(`/api/avatars/${a2.id}/report`, { cookie: bob, body: { reason: 'other' } });
+        expect(repOver.status).toBe(429);
+        expect(Number(repOver.headers.get('retry-after'))).toBeGreaterThan(0);
+
+        // Window expiration resets the bucket deterministically.
+        await env.DB.prepare('UPDATE rate_limits SET reset_at = ?').bind(Date.now() - 1000).run();
+        expect((await call(`/api/avatars/${a1.id}`, { method: 'PATCH', cookie: alice, body: { name: 'e4' } })).status).toBe(200);
+      },
+    );
+  });
+
+  it('rate-limits login initiation per client IP', async () => {
+    await withEnv({ RATE_LIMIT_LOGIN: '2' }, async () => {
+      const ip1 = { 'cf-connecting-ip': '203.0.113.1' };
+      const ip2 = { 'cf-connecting-ip': '203.0.113.2' };
+      expect((await call('/api/auth/login', { headers: ip1 })).status).toBe(302);
+      expect((await call('/api/auth/login', { headers: ip1 })).status).toBe(302);
+      const over = await call('/api/auth/login', { headers: ip1 });
+      expect(over.status).toBe(429);
+      expect(Number(over.headers.get('retry-after'))).toBeGreaterThan(0);
+      expect((await json(over)).error.code).toBe('rate_limited');
+      // Different IP is unaffected.
+      expect((await call('/api/auth/login', { headers: ip2 })).status).toBe(302);
+    });
+  });
+
+  it('enforces per-user 24h daily and total publish quotas', async () => {
+    // 1. Daily publish quota
+    await withEnv({ RATE_LIMIT_PUBLISH: '20', AVATAR_DAILY_QUOTA: '2', AVATAR_TOTAL_QUOTA: '10' }, async () => {
+      const alice = await login('alice');
+      const a1 = await publish(alice, { name: 'd1' });
+      await publish(alice, { name: 'd2' });
+      const overDaily = await call('/api/avatars', {
+        cookie: alice,
+        body: { name: 'd3', pack: smallPack(), agreeDisclaimer: true },
+      });
+      expect(overDaily.status).toBe(429);
+      expect(Number(overDaily.headers.get('retry-after'))).toBeGreaterThan(0);
+
+      // Aging a1 past 24h frees daily quota slot.
+      await env.DB.prepare('UPDATE avatars SET created_at = ? WHERE id = ?')
+        .bind(Date.now() - 25 * 60 * 60 * 1000, a1.id)
+        .run();
+      expect((await publish(alice, { name: 'd3' })).id).toBeTruthy();
+    });
+
+    await resetDb();
+
+    // 2. Total avatar quota per account
+    await withEnv({ RATE_LIMIT_PUBLISH: '20', AVATAR_DAILY_QUOTA: '10', AVATAR_TOTAL_QUOTA: '2' }, async () => {
+      const alice = await login('alice');
+      const a1 = await publish(alice, { name: 't1' });
+      await publish(alice, { name: 't2' });
+      const overTotal = await call('/api/avatars', {
+        cookie: alice,
+        body: { name: 't3', pack: smallPack(), agreeDisclaimer: true },
+      });
+      expect(overTotal.status).toBe(429);
+      expect((await json(overTotal)).error.code).toBe('rate_limited');
+
+      // Deleting an existing clean avatar frees total quota.
+      expect((await call(`/api/avatars/${a1.id}`, { method: 'DELETE', cookie: alice })).status).toBe(204);
+      expect((await publish(alice, { name: 't3' })).id).toBeTruthy();
+    });
   });
 });
 
@@ -418,12 +752,38 @@ describe('errors', () => {
     expect(await json(res)).toEqual({ error: { code: 'not_found', message: 'no such API endpoint' } });
   });
 
-  it('keeps the dev login off unless DEV_LOGIN=1', async () => {
-    // DEV_LOGIN is on in tests; the handler checks env each call, so flip it for this request.
+  it('keeps the dev login off unless DEV_LOGIN=1 and strictly restricted to loopback hosts', async () => {
+    // Even with DEV_LOGIN=1, non-loopback hosts are rejected with 404.
+    expect((await call('/api/dev/login', { baseUrl: 'https://gallery.test', body: { login: 'x' } })).status).toBe(404);
+    expect((await call('/api/dev/login', { baseUrl: 'https://localhost.evil.com', body: { login: 'x' } })).status).toBe(404);
+
+    // Even on localhost, a non-loopback CF-Connecting-IP header is rejected with 404.
+    expect(
+      (
+        await call('/api/dev/login', {
+          baseUrl: 'http://localhost:8787',
+          headers: { 'cf-connecting-ip': '203.0.113.5' },
+          body: { login: 'x' },
+        })
+      ).status,
+    ).toBe(404);
+
+    // Loopback hosts (localhost and 127.0.0.1) work when DEV_LOGIN=1.
+    expect(
+      (
+        await call('/api/dev/login', {
+          baseUrl: 'http://127.0.0.1:8787',
+          headers: { 'cf-connecting-ip': '127.0.0.1' },
+          body: { login: 'local-user' },
+        })
+      ).status,
+    ).toBe(200);
+
+    // With DEV_LOGIN disabled, even localhost returns 404.
     const prev = env.DEV_LOGIN;
     (env as { DEV_LOGIN?: string }).DEV_LOGIN = undefined;
     try {
-      expect((await call('/api/dev/login', { body: { login: 'x' } })).status).toBe(404);
+      expect((await call('/api/dev/login', { baseUrl: DEV_ORIGIN, body: { login: 'x' } })).status).toBe(404);
     } finally {
       (env as { DEV_LOGIN?: string }).DEV_LOGIN = prev;
     }

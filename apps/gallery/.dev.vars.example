@@ -9,8 +9,18 @@ GITHUB_CLIENT_SECRET=
 # Signs session cookies. Any long random string, e.g. `openssl rand -base64 32`.
 SESSION_SECRET=
 
-# Comma-separated GitHub logins with admin rights (overrides the value in wrangler.jsonc).
-ADMIN_LOGINS=
+# Comma-separated immutable numeric GitHub user IDs with admin rights (overrides wrangler.jsonc).
+# Find your GitHub numeric ID via https://api.github.com/users/<login> ("id" field).
+ADMIN_GITHUB_IDS=
+
+# Optional overrides for per-user publish quotas and D1 window rate limits.
+# AVATAR_DAILY_QUOTA=10
+# AVATAR_TOTAL_QUOTA=50
+# RATE_LIMIT_PUBLISH=10
+# RATE_LIMIT_EDIT=30
+# RATE_LIMIT_REPORT=10
+# RATE_LIMIT_LIKE=60
+# RATE_LIMIT_LOGIN=20
 
 # Origins allowed to fetch packs cross-origin (the bot-avatar playground; overrides wrangler.jsonc).
 # PLAYGROUND_ORIGINS=https://bot-avatar.com,http://localhost:5173

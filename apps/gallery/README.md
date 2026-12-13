@@ -73,10 +73,10 @@ pnpm test        # vitest run（包含 D1 迁移，无需额外准备）
 | `GITHUB_CLIENT_ID` | secret | OAuth App 的 Client ID |
 | `GITHUB_CLIENT_SECRET` | secret | OAuth App 的 Client secret |
 | `SESSION_SECRET` | secret | 签名 cookie 的密钥，至少 16 个字符，建议 `openssl rand -base64 32` |
-| `ADMIN_LOGINS` | var 或 secret | 管理员的 GitHub login，逗号分隔，不区分大小写 |
+| `ADMIN_GITHUB_IDS` | var 或 secret | 管理员的不可变 GitHub 数字用户 ID，逗号分隔 |
 | `PLAYGROUND_ORIGINS` | var | 允许跨域读取 pack 的源（bot-avatar playground），逗号分隔。默认 `https://bot-avatar.com` 和 `http://localhost:5173` |
 | `APP_ORIGINS` | var（可选） | 除站点自身外，允许发起写请求的源。只在前端由另一个端口的 Vite dev server 代理 `/api` 时需要 |
-| `DEV_LOGIN` | 仅本地 | `1` 时开启 `POST /api/dev/login`。**生产环境不要设置** |
+| `DEV_LOGIN` | 仅本地 | `1` 时仅在 `localhost`/`127.0.0.1` 上开启 `POST /api/dev/login`。**生产环境不要设置** |
 
 本地写在 `.dev.vars` 里；线上用 wrangler 设置：
 
@@ -84,7 +84,7 @@ pnpm test        # vitest run（包含 D1 迁移，无需额外准备）
 wrangler secret put GITHUB_CLIENT_ID
 wrangler secret put GITHUB_CLIENT_SECRET
 wrangler secret put SESSION_SECRET
-wrangler secret put ADMIN_LOGINS        # 或直接改 wrangler.jsonc 的 vars
+wrangler secret put ADMIN_GITHUB_IDS    # 或直接改 wrangler.jsonc 的 vars
 ```
 
 ### 3. 部署
@@ -129,7 +129,7 @@ OAuth 的 `state` 也放在一个签名的短期 cookie 里（`gallery_oauth_sta
 全部数据存在 D1，不使用 R2：pack 只有几百 KB，可以直接放进一行。D1 按**扫描的行数**计费，所以：
 
 - 列表、搜索、标签、作者、举报等查询都有索引同时覆盖过滤和排序，用 keyset 游标分页，每页只扫描大约 `limit` 行（可以用 `EXPLAIN QUERY PLAN` 验证）。按名称搜索（`q`，`LIKE`）是唯一没有索引的过滤条件。
-- 列表接口只读元数据列，**不读** `pack` 和 `thumb`。缩略图走单独的 `GET /api/avatars/:id/thumb`，URL 带 `?v=<updated_at>`，并设置一年的 immutable 缓存。
+- 列表接口只读元数据列，**不读** `pack` 和 `thumb`。缩略图走单独的 `GET /api/avatars/:id/thumb`，采用短 `max-age=300` 配合 `ETag` 协商缓存，下架后返回 404 + `no-store`。
 - `like_count` 是冗余计数，每次点赞或取消点赞时，在同一事务里从 `likes` 表重新计算。
 
 ## API
@@ -145,6 +145,7 @@ OAuth 的 `state` 也放在一个签名的短期 cookie 里（`gallery_oauth_sta
 | `conflict` | 409 |
 | `gone` | 410 |
 | `payload_too_large` | 413 |
+| `rate_limited` | 429 |
 
 类型定义见 `src/shared/types.ts`。
 
@@ -166,9 +167,10 @@ OAuth 的 `state` 也放在一个签名的短期 cookie 里（`gallery_oauth_sta
 | `GET /api/tags?limit` | — | 公开角色中的热门标签及数量 |
 | `POST /api/avatars/:id/report` | 登录 | `{ reason: copyright\|inappropriate\|other, detail? }`，同一用户对同一条目只能举报一次（重复返回 409） |
 | `GET /api/admin/reports?status=open\|resolved\|dismissed\|all&cursor` | 管理员 | 举报列表，默认只看 open |
-| `POST /api/admin/avatars/:id/status` | 管理员 | `{ action: hide\|remove\|restore }`。hide 是暂时下架，作者仍可编辑；remove 是永久下架，作者只能删除；restore 是重新公开 |
+| `POST /api/admin/avatars/:id/status` | 管理员 | `{ action: hide\|remove\|restore }`，同步刷新 `updated_at`。下架后作者不能编辑或删除 |
 | `POST /api/admin/reports/:id` | 管理员 | `{ action: resolve\|dismiss }` |
-| `POST /api/dev/login` | 仅 `DEV_LOGIN=1` | `{ login }`，本地免 OAuth 登录 |
+| `POST /api/admin/users/:id/ban` | 管理员 | `{ action: ban\|unban, reason?, hideAvatars? }`，封禁/解封用户 |
+| `POST /api/dev/login` | 仅 `DEV_LOGIN=1` 且本地回环主机 | `{ login, githubId? }`，本地免 OAuth 登录 |
 
 ---
 
@@ -181,7 +183,7 @@ The sharing community for [bot-avatar](https://github.com/Jaciezyt/bot-avatar) c
 **GitHub OAuth App:** set the authorization callback URL to `https://<your domain>/api/auth/callback`. For local development, use a separate app with `http://localhost:8787/api/auth/callback`. No scopes are requested. The access token is used once to read the profile and is never stored.
 
 **Secrets and vars:** set `GITHUB_CLIENT_ID`, `GITHUB_CLIENT_SECRET` and `SESSION_SECRET` (32+ random bytes) with `wrangler secret put`. The vars are:
-- `ADMIN_LOGINS`: comma-separated GitHub logins with admin rights.
+- `ADMIN_GITHUB_IDS`: comma-separated immutable numeric GitHub user IDs with admin rights.
 - `PLAYGROUND_ORIGINS`: origins allowed to fetch packs cross-origin.
 - `APP_ORIGINS` (optional): extra origins allowed to make write requests, e.g. a Vite dev server.
 - `DEV_LOGIN`: local only.

@@ -1,7 +1,7 @@
 // Request helpers shared by the route modules: the current user, JSON bodies, CSRF.
 import type { Context, MiddlewareHandler } from 'hono';
 import type { AppEnv, CurrentUser } from './app';
-import { adminLogins, csv } from './env';
+import { adminGithubIds, csv } from './env';
 import { fail } from './errors';
 import { sessionUserId } from './session';
 import { MAX_BODY_BYTES } from './shared/validate';
@@ -13,15 +13,28 @@ export async function currentUser(c: Context<AppEnv>): Promise<CurrentUser | nul
   let user: CurrentUser | null = null;
   const id = await sessionUserId(c);
   if (id !== null) {
-    const row = await c.env.DB.prepare('SELECT id, login, avatar_url FROM users WHERE id = ?')
+    const row = await c.env.DB.prepare(
+      'SELECT id, github_id, login, avatar_url, banned_at, ban_reason FROM users WHERE id = ?',
+    )
       .bind(id)
-      .first<{ id: number; login: string; avatar_url: string | null }>();
+      .first<{
+        id: number;
+        github_id: number;
+        login: string;
+        avatar_url: string | null;
+        banned_at: number | null;
+        ban_reason: string | null;
+      }>();
     if (row) {
       user = {
         id: row.id,
+        githubId: row.github_id,
         login: row.login,
         avatarUrl: row.avatar_url,
-        isAdmin: adminLogins(c.env).has(row.login.toLowerCase()),
+        isAdmin: adminGithubIds(c.env).has(row.github_id),
+        banned: row.banned_at !== null,
+        bannedAt: row.banned_at !== null ? new Date(row.banned_at).toISOString() : null,
+        banReason: row.ban_reason,
       };
     }
   }
@@ -33,10 +46,28 @@ export async function requireUser(c: Context<AppEnv>): Promise<CurrentUser> {
   return (await currentUser(c)) ?? fail('unauthorized', 'sign in first');
 }
 
-export async function requireAdmin(c: Context<AppEnv>): Promise<CurrentUser> {
+/** Requires a signed-in, non-banned user (used by all state-changing user endpoints). */
+export async function requireActiveUser(c: Context<AppEnv>): Promise<CurrentUser> {
   const user = await requireUser(c);
+  if (user.banned) {
+    fail('forbidden', user.banReason ? `account is banned: ${user.banReason}` : 'account is banned');
+  }
+  return user;
+}
+
+export async function requireAdmin(c: Context<AppEnv>): Promise<CurrentUser> {
+  const user = await requireActiveUser(c);
   if (!user.isAdmin) fail('forbidden', 'admins only');
   return user;
+}
+
+/** Best-effort client IP for unauthenticated IP-based rate limits (authoritative CF header first). */
+export function clientIp(c: Context<AppEnv>): string {
+  const cf = c.req.header('cf-connecting-ip')?.trim();
+  if (cf) return cf;
+  const xff = c.req.header('x-forwarded-for')?.split(',')[0]?.trim();
+  if (xff) return xff;
+  return 'unknown';
 }
 
 /** Reads a JSON body of at most `limit` bytes. */

@@ -3,6 +3,7 @@ import nadeshiko from './fixtures/nadeshiko.json';
 import type { AvatarDetail, AvatarPack } from '../src/shared/types';
 
 export const ORIGIN = 'https://gallery.test';
+export const DEV_ORIGIN = 'https://localhost';
 
 /** A valid pack (copy of bot-avatar's avatars/nadeshiko.json), deep-cloned so tests can mutate it. */
 export const pack = (): AvatarPack => structuredClone(nadeshiko) as AvatarPack;
@@ -32,32 +33,39 @@ export interface Call {
   body?: unknown;
   cookie?: string;
   headers?: Record<string, string>;
-  /** Origin header; defaults to the site's own origin on writes. Pass null to omit it. */
+  /** Override request origin/host (defaults to ORIGIN). */
+  baseUrl?: string;
+  /** Origin header; defaults to the request's own origin on writes. Pass null to omit it. */
   origin?: string | null;
 }
 
 export async function call(path: string, opts: Call = {}): Promise<Response> {
+  const base = opts.baseUrl ?? ORIGIN;
   const method = opts.method ?? (opts.body !== undefined ? 'POST' : 'GET');
   const headers: Record<string, string> = { ...opts.headers };
   if (opts.cookie) headers.cookie = opts.cookie;
   const write = !['GET', 'HEAD', 'OPTIONS'].includes(method);
-  const origin = opts.origin === undefined ? (write ? ORIGIN : undefined) : opts.origin;
+  const defaultOrigin = new URL(base).origin;
+  const origin = opts.origin === undefined ? (write ? defaultOrigin : undefined) : opts.origin;
   if (origin) headers.origin = origin;
   let body: string | undefined;
   if (opts.body !== undefined) {
     body = typeof opts.body === 'string' ? opts.body : JSON.stringify(opts.body);
     headers['content-type'] ??= 'application/json';
   }
-  return exports.default.fetch(new Request(`${ORIGIN}${path}`, { method, headers, body, redirect: 'manual' }));
+  return exports.default.fetch(new Request(`${base}${path}`, { method, headers, body, redirect: 'manual' }));
 }
 
 export async function json<T = any>(res: Response): Promise<T> {
   return (await res.json()) as T;
 }
 
-/** Signs in through the dev login and returns the session cookie header value. */
-export async function login(name: string): Promise<string> {
-  const res = await call('/api/dev/login', { body: { login: name } });
+/** Signs in through the loopback-only dev login and returns the session cookie header value. */
+export async function login(name: string, githubId?: number): Promise<string> {
+  const res = await call('/api/dev/login', {
+    baseUrl: DEV_ORIGIN,
+    body: githubId !== undefined ? { login: name, githubId } : { login: name },
+  });
   if (res.status !== 200) throw new Error(`dev login failed: ${res.status} ${await res.text()}`);
   const set = res.headers.get('set-cookie') ?? '';
   const m = /gallery_session=[^;]+/.exec(set);
@@ -77,6 +85,8 @@ export async function publish(cookie: string, overrides: Record<string, unknown>
 /** Empties every table between tests (D1 storage is shared within a test file). */
 export async function resetDb(): Promise<void> {
   await env.DB.batch(
-    ['likes', 'reports', 'avatar_tags', 'avatars', 'users'].map((t) => env.DB.prepare(`DELETE FROM ${t}`)),
+    ['rate_limits', 'likes', 'reports', 'avatar_tags', 'avatars', 'users'].map((t) =>
+      env.DB.prepare(`DELETE FROM ${t}`),
+    ),
   );
 }

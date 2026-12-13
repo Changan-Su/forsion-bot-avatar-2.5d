@@ -15,7 +15,16 @@ export const DESCRIPTION_MAX = 500;
 export const TAGS_MAX = 8;
 export const TAG_MAX = 24;
 export const REPORT_DETAIL_MAX = 1000;
+export const BAN_REASON_MAX = 500;
 export const REPORT_REASONS: readonly ReportReason[] = ['copyright', 'inappropriate', 'other'];
+
+/** Bounds on non-image JSON metadata inside a pack (`rig` and optional `meta`). */
+export const MAX_RIG_BYTES = 32 * 1024;
+export const MAX_META_BYTES = 16 * 1024;
+export const MAX_STRUCT_DEPTH = 8;
+export const MAX_STRUCT_NODES = 512;
+export const PACK_NAME_MAX = 128;
+export const PACK_CREATED_MAX = 64;
 
 /** Layer keys a version-1 pack may carry; only `face` is required. */
 export const LAYER_KEYS = ['face', 'back', 'hair', 'eyes', 'flat'] as const;
@@ -90,7 +99,70 @@ export function checkReport(input: unknown): Checked<{ reason: ReportReason; det
   return ok({ reason: reason as ReportReason, detail: text });
 }
 
+export function checkBanReason(input: unknown): Checked<string | null> {
+  if (input === undefined || input === null) return ok(null);
+  if (typeof input !== 'string') return bad('reason must be a string');
+  const text = input.normalize('NFC').replace(/\r\n?/g, '\n').trim();
+  if (!text) return ok(null);
+  if (charLength(text) > BAN_REASON_MAX) return bad(`reason must be at most ${BAN_REASON_MAX} characters`);
+  if (CONTROL.test(text)) return bad('reason contains control characters');
+  return ok(text);
+}
+
 // ---- packs -------------------------------------------------------------------------------------
+
+/**
+ * Bounds the structural complexity and serialized byte size of untrusted JSON objects (`rig`,
+ * `meta`) so callers cannot stuff deep or wide junk trees inside the 1 MB pack budget.
+ */
+function checkJsonStruct(
+  root: Record<string, unknown>,
+  label: string,
+  maxBytes: number,
+  maxDepth = MAX_STRUCT_DEPTH,
+  maxNodes = MAX_STRUCT_NODES,
+): Checked<true> {
+  let nodes = 0;
+  const stack: { val: unknown; depth: number }[] = [{ val: root, depth: 1 }];
+  while (stack.length > 0) {
+    const { val, depth } = stack.pop()!;
+    if (depth > maxDepth) {
+      return badPack(`${label} exceeds maximum nesting depth of ${maxDepth}`);
+    }
+    if (Array.isArray(val)) {
+      nodes += val.length;
+      if (nodes > maxNodes) {
+        return badPack(`${label} exceeds maximum key/element count of ${maxNodes}`);
+      }
+      for (const item of val) {
+        if (item !== null && typeof item === 'object') {
+          stack.push({ val: item, depth: depth + 1 });
+        }
+      }
+    } else if (isPlainObject(val)) {
+      const entries = Object.entries(val);
+      nodes += entries.length;
+      if (nodes > maxNodes) {
+        return badPack(`${label} exceeds maximum key/element count of ${maxNodes}`);
+      }
+      for (const [, child] of entries) {
+        if (child !== null && typeof child === 'object') {
+          stack.push({ val: child, depth: depth + 1 });
+        }
+      }
+    }
+  }
+  let serialized: string;
+  try {
+    serialized = JSON.stringify(root);
+  } catch {
+    return badPack(`${label} is not JSON-serializable`);
+  }
+  if (byteLength(serialized) > maxBytes) {
+    return badPack(`${label} exceeds maximum size of ${maxBytes} bytes`);
+  }
+  return ok(true);
+}
 
 const DATA_URL = /^data:(image\/(?:webp|png|jpeg));base64,/;
 const BASE64 = /^[A-Za-z0-9+/]*={0,2}$/;
@@ -154,8 +226,22 @@ export function checkPack(input: unknown): Checked<CheckedPack> {
   if (!isPlainObject(input.rig)) return badPack('pack.rig must be an object');
   if (!isPlainObject(input.layers)) return badPack('pack.layers must be an object');
   if (input.meta !== undefined && !isPlainObject(input.meta)) return badPack('pack.meta must be an object');
-  if (input.name !== undefined && typeof input.name !== 'string') return badPack('pack.name must be a string');
-  if (input.created !== undefined && typeof input.created !== 'string') return badPack('pack.created must be a string');
+  if (input.name !== undefined) {
+    if (typeof input.name !== 'string') return badPack('pack.name must be a string');
+    if (charLength(input.name) > PACK_NAME_MAX) return badPack(`pack.name must be at most ${PACK_NAME_MAX} characters`);
+  }
+  if (input.created !== undefined) {
+    if (typeof input.created !== 'string') return badPack('pack.created must be a string');
+    if (charLength(input.created) > PACK_CREATED_MAX)
+      return badPack(`pack.created must be at most ${PACK_CREATED_MAX} characters`);
+  }
+
+  const rigCheck = checkJsonStruct(input.rig, 'pack.rig', MAX_RIG_BYTES);
+  if (!rigCheck.ok) return rigCheck;
+  if (input.meta !== undefined) {
+    const metaCheck = checkJsonStruct(input.meta as Record<string, unknown>, 'pack.meta', MAX_META_BYTES);
+    if (!metaCheck.ok) return metaCheck;
+  }
 
   const layers: Partial<Record<LayerKey, string | null>> = {};
   for (const [key, value] of Object.entries(input.layers)) {

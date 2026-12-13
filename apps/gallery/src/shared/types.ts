@@ -28,9 +28,23 @@ export interface UserSummary {
   avatarUrl: string | null;
 }
 
+export interface AdminUserSummary extends UserSummary {
+  id: number;
+  banned: boolean;
+  bannedAt: string | null;
+  banReason: string | null;
+}
+
 /** GET /api/me */
 export interface MeResponse {
-  user: (UserSummary & { isAdmin: boolean }) | null;
+  user:
+    | (UserSummary & {
+        isAdmin: boolean;
+        banned: boolean;
+        bannedAt: string | null;
+        banReason: string | null;
+      })
+    | null;
 }
 
 /** One entry of a list. Never carries the pack or the thumbnail itself (see `thumbUrl`). */
@@ -113,9 +127,16 @@ export interface Report {
   reason: ReportReason;
   detail: string;
   status: ReportStatus;
+  avatarRevision: number;
   createdAt: string;
-  reporter: UserSummary;
-  avatar: { id: string; name: string; status: AvatarStatus; author: UserSummary };
+  reporter: AdminUserSummary;
+  avatar: {
+    id: string;
+    name: string;
+    status: AvatarStatus;
+    deleted?: boolean;
+    author: AdminUserSummary;
+  };
 }
 
 /** GET /api/admin/reports?status=open|resolved|dismissed|all */
@@ -132,6 +153,23 @@ export interface AdminAvatarStatusRequest {
 /** POST /api/admin/reports/:id */
 export interface AdminReportRequest {
   action: 'resolve' | 'dismiss';
+}
+
+/** POST /api/admin/users/:id/ban */
+export interface AdminUserBanRequest {
+  action: 'ban' | 'unban';
+  reason?: string;
+  /** When banning, also hide the user's currently published avatars (defaults to true). */
+  hideAvatars?: boolean;
+}
+
+export interface AdminUserBanResponse {
+  id: number;
+  login: string;
+  banned: boolean;
+  bannedAt: string | null;
+  banReason: string | null;
+  hiddenAvatarsCount: number;
 }
 
 /** Every error response has this shape, with a matching HTTP status. */
@@ -151,4 +189,5 @@ export type ApiErrorCode =
   | 'not_found'
   | 'gone'
   | 'conflict'
+  | 'rate_limited'
   | 'internal';

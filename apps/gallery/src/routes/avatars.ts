@@ -3,7 +3,8 @@ import { Hono, type Context } from 'hono';
 import type { AppEnv, CurrentUser } from '../app';
 import { playgroundOrigins } from '../env';
 import { fail } from '../errors';
-import { currentUser, decodeCursor, encodeCursor, intParam, readJson, requireUser } from '../http';
+import { currentUser, decodeCursor, encodeCursor, intParam, readJson, requireActiveUser, requireUser } from '../http';
+import { enforcePublishQuota, enforceRateLimit } from '../rate-limit';
 import type {
   AvatarDetail,
   AvatarListResponse,
@@ -156,12 +157,13 @@ avatars.get('/me/avatars', async (c) => {
 
 interface DetailRow extends SummaryRow {
   author_id: number;
+  content_version: number;
 }
 
 async function loadAvatar(c: Context<AppEnv>, id: string): Promise<DetailRow | null> {
   if (!/^[A-Za-z0-9_-]{1,32}$/.test(id)) return null;
   return c.env.DB.prepare(
-    `SELECT ${SUMMARY_COLUMNS}, a.author_id FROM avatars a JOIN users u ON u.id = a.author_id WHERE a.id = ?`,
+    `SELECT ${SUMMARY_COLUMNS}, a.author_id, a.content_version FROM avatars a JOIN users u ON u.id = a.author_id WHERE a.id = ?`,
   )
     .bind(id)
     .first<DetailRow>();
@@ -192,7 +194,7 @@ avatars.get('/avatars/:id', async (c) => {
   return c.json(body);
 });
 
-/** GET /api/avatars/:id/thumb — the thumbnail as an image, cacheable (URLs carry ?v=updated_at). */
+/** GET /api/avatars/:id/thumb — the thumbnail as an image with short max-age + ETag validation. */
 avatars.get('/avatars/:id/thumb', async (c) => {
   const id = c.req.param('id');
   const row = /^[A-Za-z0-9_-]{1,32}$/.test(id)
@@ -205,25 +207,23 @@ avatars.get('/avatars/:id/thumb', async (c) => {
   if (!published) {
     // Hidden and removed avatars still show on their author's "my avatars" page and to admins.
     const user = await currentUser(c);
-    if (!user || (!user.isAdmin && user.id !== row!.author_id)) fail('not_found', 'avatar not found');
+    if (!user || (!user.isAdmin && user.id !== row!.author_id)) {
+      fail('not_found', 'avatar not found', { 'cache-control': 'no-store' });
+    }
   }
   const img = parseImageDataUrl(row!.thumb);
   if (!img) fail('internal', 'stored thumbnail is invalid');
   const bytes = Uint8Array.from(atob(img!.base64), (ch) => ch.charCodeAt(0));
   const etag = `"${id}-${row!.updated_at}"`;
-  const versioned = c.req.query('v') === String(row!.updated_at);
-  const headers = {
+  const headers: Record<string, string> = {
     'content-type': img!.mime,
     etag,
     'x-content-type-options': 'nosniff',
     'content-security-policy': "default-src 'none'",
-    'cache-control': !published
-      ? 'private, no-store'
-      : versioned
-        ? 'public, max-age=31536000, immutable'
-        : 'public, max-age=300',
+    'cache-control': published ? 'public, max-age=300' : 'private, no-store',
   };
-  if (c.req.header('if-none-match') === etag) return new Response(null, { status: 304, headers });
+  if (!published) headers.vary = 'Cookie';
+  if (published && c.req.header('if-none-match') === etag) return new Response(null, { status: 304, headers });
   return new Response(bytes, { headers });
 });
 
@@ -254,24 +254,27 @@ avatars.get('/avatars/:id/pack', async (c) => {
     for (const [k, v] of Object.entries(cors)) c.header(k, v);
     fail('not_found', 'avatar not found');
   }
-  if (row!.status !== 'published') {
+  const published = row!.status === 'published';
+  if (!published) {
     // Authors and admins can still load a hidden or removed pack on this site (to review it).
     const user = await currentUser(c);
     const own = user !== null && (user.isAdmin || user.id === row!.author_id);
     if (!own || c.req.header('origin')) {
       for (const [k, v] of Object.entries(cors)) c.header(k, v);
-      fail('gone', 'this avatar is no longer available');
+      fail('gone', 'this avatar is no longer available', { 'cache-control': 'no-store' });
     }
   }
-  return new Response(row!.pack, {
-    headers: {
-      ...cors,
-      'content-type': 'application/json; charset=utf-8',
-      'x-content-type-options': 'nosniff',
-      'cache-control': row!.status === 'published' ? 'public, max-age=60' : 'private, no-store',
-      etag: `"${id}-${row!.updated_at}"`,
-    },
-  });
+  const etag = `"${id}-${row!.updated_at}"`;
+  const headers: Record<string, string> = {
+    ...cors,
+    'content-type': 'application/json; charset=utf-8',
+    'x-content-type-options': 'nosniff',
+    'cache-control': published ? 'public, max-age=60' : 'private, no-store',
+    etag,
+  };
+  if (!published) headers.vary = 'Origin, Cookie';
+  if (published && c.req.header('if-none-match') === etag) return new Response(null, { status: 304, headers });
+  return new Response(row!.pack, { headers });
 });
 
 // ---- publish / edit / delete --------------------------------------------------------------------
@@ -285,7 +288,9 @@ async function replaceTags(db: D1Database, id: string, tags: string[]): Promise<
 
 /** POST /api/avatars { name, description, tags, pack, agreeDisclaimer: true } */
 avatars.post('/avatars', async (c) => {
-  const user = await requireUser(c);
+  const user = await requireActiveUser(c);
+  await enforceRateLimit(c, 'publish', `u:${user.id}`);
+  await enforcePublishQuota(c, user.id);
   const body = (await readJson(c)) as Record<string, unknown> | null;
   if (!body || typeof body !== 'object' || Array.isArray(body)) fail('bad_request', 'body must be a JSON object');
   if (body!.agreeDisclaimer !== true) fail('bad_request', 'you must agree to the disclaimer to publish');
@@ -300,8 +305,8 @@ avatars.post('/avatars', async (c) => {
   await db.batch([
     db
       .prepare(
-        `INSERT INTO avatars (id, author_id, name, description, pack, thumb, pack_size, status, like_count, created_at, updated_at)
-         VALUES (?, ?, ?, ?, ?, ?, ?, 'published', 0, ?, ?)`,
+        `INSERT INTO avatars (id, author_id, name, description, pack, thumb, pack_size, status, like_count, content_version, created_at, updated_at)
+         VALUES (?, ?, ?, ?, ?, ?, ?, 'published', 0, 1, ?, ?)`,
       )
       .bind(id, user.id, name, description, pack.json, pack.thumb, pack.size, now, now),
     ...(await replaceTags(db, id, tags)),
@@ -311,13 +316,21 @@ avatars.post('/avatars', async (c) => {
   return c.json(detail, 201);
 });
 
-/** PATCH /api/avatars/:id — author only. Any of name, description, tags, pack. */
+/** PATCH /api/avatars/:id — author only, published avatars only. Any of name, description, tags, pack. */
 avatars.patch('/avatars/:id', async (c) => {
-  const user = await requireUser(c);
+  const user = await requireActiveUser(c);
+  await enforceRateLimit(c, 'edit', `u:${user.id}`);
   const row = await loadAvatar(c, c.req.param('id'));
   if (!row || !canSee(row, user)) fail('not_found', 'avatar not found');
   if (row!.author_id !== user.id) fail('forbidden', 'only the author can edit this avatar');
-  if (row!.status === 'removed') fail('forbidden', 'this avatar was removed by a moderator');
+  if (row!.status !== 'published') {
+    fail(
+      'forbidden',
+      row!.status === 'removed'
+        ? 'this avatar was removed by a moderator'
+        : 'this avatar is hidden pending moderation review and cannot be edited',
+    );
+  }
 
   const body = (await readJson(c)) as Record<string, unknown> | null;
   if (!body || typeof body !== 'object' || Array.isArray(body)) fail('bad_request', 'body must be a JSON object');
@@ -339,9 +352,10 @@ avatars.patch('/avatars/:id', async (c) => {
   const tags = body!.tags !== undefined ? unwrap(checkTags(body!.tags)) : null;
   if (!sets.length && !tags) fail('bad_request', 'nothing to update');
 
-  // updated_at always moves forward, so the thumbnail URL (?v=updated_at) changes with each edit.
+  // updated_at always moves forward so thumbnail/pack ETags rotate; content_version increments so
+  // reporters whose prior report was dismissed can report modified content again.
   const now = Math.max(Date.now(), row!.updated_at + 1);
-  sets.push('updated_at = ?');
+  sets.push('updated_at = ?', 'content_version = content_version + 1');
   binds.push(now);
   const db = c.env.DB;
   await db.batch([
@@ -354,18 +368,29 @@ avatars.patch('/avatars/:id', async (c) => {
   return c.json(detail);
 });
 
-/** DELETE /api/avatars/:id — the author or an admin. Likes, tags and reports go with it. */
+/**
+ * DELETE /api/avatars/:id — the author (only when published and never reported) or an admin.
+ * Likes and tags are removed; moderation reports are preserved for audit trails.
+ */
 avatars.delete('/avatars/:id', async (c) => {
-  const user = await requireUser(c);
+  const user = await requireActiveUser(c);
   const row = await loadAvatar(c, c.req.param('id'));
   if (!row || !canSee(row, user)) fail('not_found', 'avatar not found');
   if (row!.author_id !== user.id && !user.isAdmin) fail('forbidden', 'only the author or an admin can delete this avatar');
   const db = c.env.DB;
-  // Delete children explicitly: D1 enforces foreign keys, but don't rely on cascade settings.
+  if (!user.isAdmin) {
+    if (row!.status !== 'published') {
+      fail('forbidden', 'moderated avatars cannot be deleted by the author');
+    }
+    const hasReport = await db.prepare('SELECT 1 FROM reports WHERE avatar_id = ? LIMIT 1').bind(row!.id).first();
+    if (hasReport) {
+      fail('forbidden', 'avatars with moderation reports cannot be deleted by the author');
+    }
+  }
+  // Never delete from `reports`: moderation audit history must survive avatar deletion.
   await db.batch([
     db.prepare('DELETE FROM likes WHERE avatar_id = ?').bind(row!.id),
     db.prepare('DELETE FROM avatar_tags WHERE avatar_id = ?').bind(row!.id),
-    db.prepare('DELETE FROM reports WHERE avatar_id = ?').bind(row!.id),
     db.prepare('DELETE FROM avatars WHERE id = ?').bind(row!.id),
   ]);
   return c.body(null, 204);
@@ -374,7 +399,8 @@ avatars.delete('/avatars/:id', async (c) => {
 // ---- likes ----------------------------------------------------------------------------------
 
 async function setLike(c: Context<AppEnv>, liked: boolean) {
-  const user = await requireUser(c);
+  const user = await requireActiveUser(c);
+  await enforceRateLimit(c, 'like', `u:${user.id}`);
   const id = c.req.param('id') ?? '';
   const row = await loadAvatar(c, id);
   if (!row || row.status !== 'published') fail('not_found', 'avatar not found');
@@ -415,18 +441,27 @@ avatars.get('/tags', async (c) => {
 
 // ---- reports -------------------------------------------------------------------------------
 
-/** POST /api/avatars/:id/report { reason, detail } — one report per user per avatar. */
+/**
+ * POST /api/avatars/:id/report { reason, detail } — one report per user per avatar content
+ * revision, and at most one open report per user per avatar at a time.
+ */
 avatars.post('/avatars/:id/report', async (c) => {
-  const user = await requireUser(c);
+  const user = await requireActiveUser(c);
+  await enforceRateLimit(c, 'report', `u:${user.id}`);
   const row = await loadAvatar(c, c.req.param('id'));
   if (!row || row.status !== 'published') fail('not_found', 'avatar not found');
   const { reason, detail } = unwrap(checkReport(await readJson(c, 16 * 1024)));
   const res = await c.env.DB.prepare(
-    `INSERT INTO reports (avatar_id, reporter_id, reason, detail, status, created_at)
-     VALUES (?, ?, ?, ?, 'open', ?) ON CONFLICT (avatar_id, reporter_id) DO NOTHING RETURNING id`,
+    `INSERT INTO reports (
+       avatar_id, avatar_revision, avatar_name, avatar_author_id,
+       reporter_id, reason, detail, status, created_at
+     )
+     VALUES (?, ?, ?, ?, ?, ?, ?, 'open', ?)
+     ON CONFLICT DO NOTHING
+     RETURNING id`,
   )
-    .bind(row!.id, user.id, reason, detail, Date.now())
+    .bind(row!.id, row!.content_version, row!.name, row!.author_id, user.id, reason, detail, Date.now())
     .first<{ id: number }>();
-  if (!res) fail('conflict', 'you have already reported this avatar');
+  if (!res) fail('conflict', 'you have already reported this avatar version');
   return c.json({ id: res!.id }, 201);
 });
