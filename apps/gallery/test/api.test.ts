@@ -1,0 +1,431 @@
+import { env } from 'cloudflare:workers';
+import { beforeEach, describe, expect, it } from 'vitest';
+import type { AvatarDetail, AvatarListResponse, LikeResponse, MeResponse, ReportListResponse, TagsResponse } from '../src/shared/types';
+import { MAX_BODY_BYTES } from '../src/shared/validate';
+import { call, json, login, pack, publish, resetDb, smallPack, tinyWebp } from './helpers';
+
+beforeEach(resetDb);
+
+describe('session', () => {
+  it('reports no user when signed out', async () => {
+    const res = await call('/api/me');
+    expect(await json<MeResponse>(res)).toEqual({ user: null });
+  });
+
+  it('signs in (dev login) and knows admins from ADMIN_LOGINS, case-insensitively', async () => {
+    const alice = await login('alice');
+    expect((await json<MeResponse>(await call('/api/me', { cookie: alice }))).user).toMatchObject({ login: 'alice', isAdmin: false });
+    const admin = await login('admin-user');
+    expect((await json<MeResponse>(await call('/api/me', { cookie: admin }))).user).toMatchObject({ isAdmin: true });
+  });
+
+  it('sets the session cookie HttpOnly, SameSite=Lax and Secure on https', async () => {
+    const res = await call('/api/dev/login', { body: { login: 'alice' } });
+    const set = res.headers.get('set-cookie') ?? '';
+    expect(set).toMatch(/HttpOnly/i);
+    expect(set).toMatch(/SameSite=Lax/i);
+    expect(set).toMatch(/Secure/i);
+  });
+
+  it('ignores a tampered session cookie', async () => {
+    const alice = await login('alice');
+    const [name, value] = alice.split('=');
+    const [payload, sig] = value.split('.');
+    const forged = `${name}=${payload}.${sig.slice(0, -2)}AA`;
+    expect(await json<MeResponse>(await call('/api/me', { cookie: forged }))).toEqual({ user: null });
+  });
+
+  it('logs out by clearing the cookie', async () => {
+    const res = await call('/api/auth/logout', { method: 'POST', cookie: await login('alice') });
+    expect(res.status).toBe(204);
+    expect(res.headers.get('set-cookie')).toMatch(/gallery_session=;/);
+  });
+});
+
+describe('OAuth', () => {
+  it('redirects to GitHub with a state that the callback checks', async () => {
+    const res = await call('/api/auth/login?returnTo=/publish');
+    expect(res.status).toBe(302);
+    const url = new URL(res.headers.get('location')!);
+    expect(url.origin + url.pathname).toBe('https://github.com/login/oauth/authorize');
+    expect(url.searchParams.get('client_id')).toBe('test-client-id');
+    expect(url.searchParams.get('redirect_uri')).toBe('https://gallery.test/api/auth/callback');
+    const state = url.searchParams.get('state')!;
+    expect(state).toBeTruthy();
+    const stateCookie = /gallery_oauth_state=[^;]+/.exec(res.headers.get('set-cookie') ?? '')![0];
+
+    // Wrong state → refused before GitHub is ever called.
+    const bad = await call(`/api/auth/callback?code=x&state=wrong`, { cookie: stateCookie });
+    expect(bad.status).toBe(400);
+    // No state cookie at all → refused.
+    const none = await call(`/api/auth/callback?code=x&state=${state}`);
+    expect(none.status).toBe(400);
+    // Matching state, user cancelled on GitHub (no code) → back to returnTo without a session.
+    const cancel = await call(`/api/auth/callback?state=${state}&error=access_denied`, { cookie: stateCookie });
+    expect(cancel.status).toBe(302);
+    expect(cancel.headers.get('location')).toBe('/publish');
+    expect(cancel.headers.get('set-cookie') ?? '').not.toMatch(/gallery_session=[^;]/);
+  });
+
+  it('never redirects off-site after login', async () => {
+    const res = await call('/api/auth/login?returnTo=//evil.example/x');
+    const stateCookie = /gallery_oauth_state=[^;]+/.exec(res.headers.get('set-cookie') ?? '')![0];
+    const state = new URL(res.headers.get('location')!).searchParams.get('state');
+    const back = await call(`/api/auth/callback?state=${state}`, { cookie: stateCookie });
+    expect(back.headers.get('location')).toBe('/');
+  });
+});
+
+describe('publishing', () => {
+  it('publishes the Nadeshiko sample pack', async () => {
+    const alice = await login('alice');
+    const res = await call('/api/avatars', {
+      cookie: alice,
+      body: { name: ' 抚子 ', description: 'Yuru Camp', tags: ['Yuru Camp', 'yuru-camp'], pack: pack(), agreeDisclaimer: true },
+    });
+    expect(res.status).toBe(201);
+    const a = await json<AvatarDetail>(res);
+    expect(a).toMatchObject({ name: '抚子', tags: ['yuru-camp'], author: { login: 'alice' }, isMine: true, likeCount: 0, status: 'published' });
+    expect(a.packSize).toBeGreaterThan(150_000);
+
+    const stored = await call(a.packUrl);
+    expect(stored.status).toBe(200);
+    expect((await json(stored)).layers.face).toBe(pack().layers.face);
+  });
+
+  it('requires sign-in for every write (401)', async () => {
+    const alice = await login('alice');
+    const a = await publish(alice);
+    const writes: [string, string, unknown?][] = [
+      ['POST', '/api/avatars', { name: 'x', pack: smallPack(), agreeDisclaimer: true }],
+      ['PATCH', `/api/avatars/${a.id}`, { name: 'y' }],
+      ['DELETE', `/api/avatars/${a.id}`],
+      ['POST', `/api/avatars/${a.id}/like`],
+      ['DELETE', `/api/avatars/${a.id}/like`],
+      ['POST', `/api/avatars/${a.id}/report`, { reason: 'other' }],
+    ];
+    for (const [method, path, body] of writes) {
+      const res = await call(path, { method, body });
+      expect(res.status, `${method} ${path}`).toBe(401);
+      expect((await json(res)).error.code).toBe('unauthorized');
+    }
+  });
+
+  it('refuses to publish without agreeing to the disclaimer', async () => {
+    const res = await call('/api/avatars', { cookie: await login('alice'), body: { name: 'x', pack: smallPack() } });
+    expect(res.status).toBe(400);
+  });
+
+  it('refuses invalid packs with invalid_pack', async () => {
+    const alice = await login('alice');
+    const p = smallPack();
+    (p.layers as Record<string, unknown>).hair = 'https://evil.example/a.webp';
+    const res = await call('/api/avatars', { cookie: alice, body: { name: 'x', pack: p, agreeDisclaimer: true } });
+    expect(res.status).toBe(400);
+    expect((await json(res)).error.code).toBe('invalid_pack');
+  });
+
+  it('refuses a body over the size limit with 413', async () => {
+    const alice = await login('alice');
+    const p = smallPack();
+    p.layers.back = tinyWebp() + 'AAAA'.repeat(Math.ceil(MAX_BODY_BYTES / 4));
+    const res = await call('/api/avatars', { cookie: alice, body: { name: 'x', pack: p, agreeDisclaimer: true } });
+    expect(res.status).toBe(413);
+    expect((await json(res)).error.code).toBe('payload_too_large');
+  });
+
+  it('refuses cross-site writes (CSRF)', async () => {
+    const alice = await login('alice');
+    const evil = await call('/api/avatars', {
+      cookie: alice,
+      origin: 'https://evil.example',
+      body: { name: 'x', pack: smallPack(), agreeDisclaimer: true },
+    });
+    expect(evil.status).toBe(403);
+    const noOrigin = await call('/api/avatars', {
+      cookie: alice,
+      origin: null,
+      body: { name: 'x', pack: smallPack(), agreeDisclaimer: true },
+    });
+    expect(noOrigin.status).toBe(403);
+    const sameSite = await call('/api/avatars', {
+      cookie: alice,
+      origin: null,
+      headers: { 'sec-fetch-site': 'same-origin' },
+      body: { name: 'x', pack: smallPack(), agreeDisclaimer: true },
+    });
+    expect(sameSite.status).toBe(201);
+  });
+});
+
+describe('editing and deleting', () => {
+  it('lets only the author edit (403 for others)', async () => {
+    const alice = await login('alice');
+    const bob = await login('bob');
+    const a = await publish(alice);
+
+    const byBob = await call(`/api/avatars/${a.id}`, { method: 'PATCH', cookie: bob, body: { name: 'mine now' } });
+    expect(byBob.status).toBe(403);
+
+    const res = await call(`/api/avatars/${a.id}`, {
+      method: 'PATCH',
+      cookie: alice,
+      body: { name: 'Renamed', tags: ['oc'], pack: smallPack('v2') },
+    });
+    expect(res.status).toBe(200);
+    const updated = await json<AvatarDetail>(res);
+    expect(updated).toMatchObject({ name: 'Renamed', tags: ['oc'] });
+    expect(updated.thumbUrl).not.toBe(a.thumbUrl); // new pack → new thumbnail version
+    expect((await json(await call(a.packUrl))).name).toBe('v2');
+  });
+
+  it('lets only the author or an admin delete (403 for others)', async () => {
+    const alice = await login('alice');
+    const bob = await login('bob');
+    const admin = await login('admin-user');
+    const a = await publish(alice);
+    const b = await publish(alice);
+
+    expect((await call(`/api/avatars/${a.id}`, { method: 'DELETE', cookie: bob })).status).toBe(403);
+    expect((await call(`/api/avatars/${a.id}`, { method: 'DELETE', cookie: alice })).status).toBe(204);
+    expect((await call(`/api/avatars/${a.id}`)).status).toBe(404);
+    expect((await call(`/api/avatars/${b.id}`, { method: 'DELETE', cookie: admin })).status).toBe(204);
+  });
+
+  it('deletes likes, tags and reports with the avatar', async () => {
+    const alice = await login('alice');
+    const bob = await login('bob');
+    const a = await publish(alice);
+    await call(`/api/avatars/${a.id}/like`, { method: 'POST', cookie: bob });
+    await call(`/api/avatars/${a.id}/report`, { cookie: bob, body: { reason: 'other' } });
+    await call(`/api/avatars/${a.id}`, { method: 'DELETE', cookie: alice });
+    for (const t of ['likes', 'reports', 'avatar_tags']) {
+      const n = await env.DB.prepare(`SELECT COUNT(*) AS n FROM ${t}`).first<{ n: number }>();
+      expect(n?.n, t).toBe(0);
+    }
+  });
+});
+
+describe('listing', () => {
+  it('never returns pack or thumbnail data in lists', async () => {
+    const alice = await login('alice');
+    await publish(alice, { pack: pack() });
+    const res = await call('/api/avatars');
+    const text = await res.text();
+    expect(text.length).toBeLessThan(5_000);
+    const list = JSON.parse(text) as AvatarListResponse;
+    expect(list.items).toHaveLength(1);
+    expect(list.items[0]).not.toHaveProperty('pack');
+    expect(list.items[0]).not.toHaveProperty('thumb');
+    expect(list.items[0].thumbUrl).toMatch(/^\/api\/avatars\/[\w-]+\/thumb\?v=\d+$/);
+    expect(text).not.toContain('data:image');
+  });
+
+  it('searches by name, filters by tag and author, and sorts by newest or likes', async () => {
+    const alice = await login('alice');
+    const bob = await login('bob');
+    const a = await publish(alice, { name: 'Nadeshiko', tags: ['yuru-camp'] });
+    const b = await publish(alice, { name: 'Rin 100%', tags: ['yuru-camp', 'oc'] });
+    const c = await publish(bob, { name: 'Bocchi', tags: ['bocchi'] });
+    await call(`/api/avatars/${a.id}/like`, { method: 'POST', cookie: alice });
+    await call(`/api/avatars/${a.id}/like`, { method: 'POST', cookie: bob });
+    await call(`/api/avatars/${c.id}/like`, { method: 'POST', cookie: bob });
+
+    const ids = async (q: string) => (await json<AvatarListResponse>(await call(`/api/avatars${q}`))).items.map((i) => i.id);
+    expect(await ids('')).toEqual([c.id, b.id, a.id]);
+    expect(await ids('?sort=popular')).toEqual([a.id, c.id, b.id]);
+    expect(await ids('?q=nade')).toEqual([a.id]);
+    expect(await ids('?q=100%25')).toEqual([b.id]); // "%" is matched literally
+    expect(await ids('?q=%25')).toEqual([b.id]);
+    expect(await ids('?tag=Yuru-Camp')).toEqual([b.id, a.id]);
+    expect(await ids('?author=BOB')).toEqual([c.id]);
+    expect(await ids('?author=nobody')).toEqual([]);
+  });
+
+  it('pages with a cursor', async () => {
+    const alice = await login('alice');
+    for (let i = 0; i < 5; i++) await publish(alice, { name: `a${i}` });
+    const seen: string[] = [];
+    let cursor: string | null = null;
+    let pages = 0;
+    do {
+      const res = await call(`/api/avatars?sort=popular&limit=2${cursor ? `&cursor=${cursor}` : ''}`);
+      const page = await json<AvatarListResponse>(res);
+      seen.push(...page.items.map((i) => i.name));
+      cursor = page.nextCursor;
+      pages++;
+    } while (cursor);
+    expect(pages).toBe(3);
+    expect(new Set(seen).size).toBe(5);
+    expect((await call('/api/avatars?cursor=garbage')).status).toBe(400);
+  });
+
+  it('counts popular tags among published avatars', async () => {
+    const alice = await login('alice');
+    await publish(alice, { tags: ['yuru-camp', 'oc'] });
+    await publish(alice, { tags: ['yuru-camp'] });
+    const body = await json<TagsResponse>(await call('/api/tags'));
+    expect(body.tags).toEqual([
+      { tag: 'yuru-camp', count: 2 },
+      { tag: 'oc', count: 1 },
+    ]);
+  });
+
+  it('shows a signed-in user all of their own avatars, whatever the status', async () => {
+    const alice = await login('alice');
+    const admin = await login('admin-user');
+    const a = await publish(alice);
+    await call(`/api/admin/avatars/${a.id}/status`, { cookie: admin, body: { action: 'remove' } });
+    const mine = await json<AvatarListResponse>(await call('/api/me/avatars', { cookie: alice }));
+    expect(mine.items.map((i) => [i.id, i.status])).toEqual([[a.id, 'removed']]);
+    expect((await call('/api/me/avatars')).status).toBe(401);
+  });
+});
+
+describe('thumbnail', () => {
+  it('serves the flat picture as an image with a long cache when versioned', async () => {
+    const alice = await login('alice');
+    const a = await publish(alice, { pack: pack() });
+    const res = await call(a.thumbUrl);
+    expect(res.status).toBe(200);
+    expect(res.headers.get('content-type')).toBe('image/webp');
+    expect(res.headers.get('cache-control')).toContain('immutable');
+    const bytes = new Uint8Array(await res.arrayBuffer());
+    expect(String.fromCharCode(...bytes.subarray(8, 12))).toBe('WEBP');
+    const etag = res.headers.get('etag')!;
+    expect((await call(a.thumbUrl, { headers: { 'if-none-match': etag } })).status).toBe(304);
+  });
+});
+
+describe('likes', () => {
+  it('is idempotent and keeps the count right', async () => {
+    const alice = await login('alice');
+    const bob = await login('bob');
+    const a = await publish(alice);
+    const like = async (cookie: string, method: string) =>
+      json<LikeResponse>(await call(`/api/avatars/${a.id}/like`, { method, cookie }));
+
+    expect(await like(bob, 'POST')).toEqual({ liked: true, likeCount: 1 });
+    expect(await like(bob, 'POST')).toEqual({ liked: true, likeCount: 1 });
+    expect(await like(alice, 'POST')).toEqual({ liked: true, likeCount: 2 });
+    expect(await like(bob, 'DELETE')).toEqual({ liked: false, likeCount: 1 });
+    expect(await like(bob, 'DELETE')).toEqual({ liked: false, likeCount: 1 });
+
+    const detail = await json<AvatarDetail>(await call(`/api/avatars/${a.id}`, { cookie: alice }));
+    expect(detail).toMatchObject({ likeCount: 1, likedByMe: true, isMine: true });
+    const asBob = await json<AvatarDetail>(await call(`/api/avatars/${a.id}`, { cookie: bob }));
+    expect(asBob).toMatchObject({ likedByMe: false, isMine: false });
+  });
+});
+
+describe('reports and moderation', () => {
+  it('accepts one report per user per avatar', async () => {
+    const alice = await login('alice');
+    const bob = await login('bob');
+    const a = await publish(alice);
+    const first = await call(`/api/avatars/${a.id}/report`, { cookie: bob, body: { reason: 'copyright', detail: 'not theirs' } });
+    expect(first.status).toBe(201);
+    const again = await call(`/api/avatars/${a.id}/report`, { cookie: bob, body: { reason: 'other' } });
+    expect(again.status).toBe(409);
+    expect((await json(again)).error.code).toBe('conflict');
+    const badReason = await call(`/api/avatars/${a.id}/report`, { cookie: alice, body: { reason: 'spam' } });
+    expect(badReason.status).toBe(400);
+  });
+
+  it('keeps the admin endpoints to admins', async () => {
+    const alice = await login('alice');
+    const a = await publish(alice);
+    expect((await call('/api/admin/reports', { cookie: alice })).status).toBe(403);
+    expect((await call('/api/admin/reports')).status).toBe(401);
+    expect((await call(`/api/admin/avatars/${a.id}/status`, { cookie: alice, body: { action: 'hide' } })).status).toBe(403);
+  });
+
+  it('takes an avatar down and restores it', async () => {
+    const alice = await login('alice');
+    const bob = await login('bob');
+    const admin = await login('admin-user');
+    const a = await publish(alice);
+    await call(`/api/avatars/${a.id}/report`, { cookie: bob, body: { reason: 'inappropriate' } });
+
+    const reports = await json<ReportListResponse>(await call('/api/admin/reports', { cookie: admin }));
+    expect(reports.items).toHaveLength(1);
+    expect(reports.items[0]).toMatchObject({ reason: 'inappropriate', reporter: { login: 'bob' }, avatar: { id: a.id, author: { login: 'alice' } } });
+
+    for (const action of ['hide', 'remove'] as const) {
+      const res = await call(`/api/admin/avatars/${a.id}/status`, { cookie: admin, body: { action } });
+      expect(res.status).toBe(200);
+      const listIds = (await json<AvatarListResponse>(await call('/api/avatars'))).items.map((i) => i.id);
+      expect(listIds).not.toContain(a.id);
+      expect([404, 410]).toContain((await call(a.packUrl)).status);
+      expect([404, 410]).toContain((await call(a.packUrl, { origin: 'https://bot-avatar.com' })).status);
+      expect((await call(`/api/avatars/${a.id}`)).status).toBe(404);
+      expect((await call(a.thumbUrl)).status).toBe(404);
+      // The author still sees it (and its thumbnail) on their own page.
+      expect((await call(`/api/avatars/${a.id}`, { cookie: alice })).status).toBe(200);
+      expect((await call(a.thumbUrl, { cookie: alice })).status).toBe(200);
+    }
+    // A removed avatar can't be edited back into shape by its author.
+    expect((await call(`/api/avatars/${a.id}`, { method: 'PATCH', cookie: alice, body: { name: 'x' } })).status).toBe(403);
+
+    const resolved = await call(`/api/admin/reports/${reports.items[0].id}`, { cookie: admin, body: { action: 'resolve' } });
+    expect(await json(resolved)).toMatchObject({ status: 'resolved' });
+    expect((await json<ReportListResponse>(await call('/api/admin/reports', { cookie: admin }))).items).toHaveLength(0);
+    expect((await json<ReportListResponse>(await call('/api/admin/reports?status=all', { cookie: admin }))).items).toHaveLength(1);
+
+    await call(`/api/admin/avatars/${a.id}/status`, { cookie: admin, body: { action: 'restore' } });
+    expect((await json<AvatarListResponse>(await call('/api/avatars'))).items.map((i) => i.id)).toEqual([a.id]);
+    expect((await call(a.packUrl)).status).toBe(200);
+  });
+
+  it('rejects unknown moderation actions', async () => {
+    const admin = await login('admin-user');
+    const a = await publish(await login('alice'));
+    expect((await call(`/api/admin/avatars/${a.id}/status`, { cookie: admin, body: { action: 'nuke' } })).status).toBe(400);
+    expect((await call(`/api/admin/avatars/nope/status`, { cookie: admin, body: { action: 'hide' } })).status).toBe(404);
+  });
+});
+
+describe('pack CORS', () => {
+  it('allows the playground origins and nobody else', async () => {
+    const a = await publish(await login('alice'));
+    const allowed = await call(a.packUrl, { origin: 'https://bot-avatar.com' });
+    expect(allowed.status).toBe(200);
+    expect(allowed.headers.get('access-control-allow-origin')).toBe('https://bot-avatar.com');
+    expect(allowed.headers.get('vary')).toContain('Origin');
+
+    const dev = await call(a.packUrl, { origin: 'http://localhost:5173' });
+    expect(dev.headers.get('access-control-allow-origin')).toBe('http://localhost:5173');
+
+    const other = await call(a.packUrl, { origin: 'https://evil.example' });
+    expect(other.status).toBe(200);
+    expect(other.headers.get('access-control-allow-origin')).toBeNull();
+
+    const preflight = await call(a.packUrl, { method: 'OPTIONS', origin: 'https://bot-avatar.com' });
+    expect(preflight.status).toBe(204);
+    expect(preflight.headers.get('access-control-allow-origin')).toBe('https://bot-avatar.com');
+  });
+
+  it('does not send CORS headers on other endpoints', async () => {
+    const res = await call('/api/avatars', { origin: 'https://bot-avatar.com' });
+    expect(res.headers.get('access-control-allow-origin')).toBeNull();
+  });
+});
+
+describe('errors', () => {
+  it('answers unknown API paths with the error shape', async () => {
+    const res = await call('/api/nope');
+    expect(res.status).toBe(404);
+    expect(await json(res)).toEqual({ error: { code: 'not_found', message: 'no such API endpoint' } });
+  });
+
+  it('keeps the dev login off unless DEV_LOGIN=1', async () => {
+    // DEV_LOGIN is on in tests; the handler checks env each call, so flip it for this request.
+    const prev = env.DEV_LOGIN;
+    (env as { DEV_LOGIN?: string }).DEV_LOGIN = undefined;
+    try {
+      expect((await call('/api/dev/login', { body: { login: 'x' } })).status).toBe(404);
+    } finally {
+      (env as { DEV_LOGIN?: string }).DEV_LOGIN = prev;
+    }
+  });
+});

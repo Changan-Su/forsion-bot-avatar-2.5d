@@ -1,0 +1,29 @@
+{
+  "$schema": "node_modules/wrangler/config-schema.json",
+  "name": "bot-avatar-gallery",
+  "main": "src/index.ts",
+  "compatibility_date": "2026-12-09",
+  "assets": {
+    // Built front end (generated into ./dist by `pnpm build`). Unknown paths fall back to index.html for the
+    // SPA router, and /api/* always reaches the Worker first.
+    "directory": "./dist",
+    "binding": "ASSETS",
+    "not_found_handling": "single-page-application",
+    "run_worker_first": ["/api/*"]
+  },
+  "d1_databases": [
+    {
+      "binding": "DB",
+      "database_name": "bot-avatar-gallery",
+      // Replace with the id printed by `wrangler d1 create bot-avatar-gallery` before deploying.
+      "database_id": "00000000-0000-0000-0000-000000000000",
+      "migrations_dir": "migrations"
+    }
+  ],
+  "vars": {
+    // Origins allowed to fetch packs cross-origin (the bot-avatar playground). Comma separated.
+    "PLAYGROUND_ORIGINS": "https://bot-avatar.com,http://localhost:5173,http://127.0.0.1:5173",
+    // GitHub logins with admin rights. Comma separated. Can also be set as a secret.
+    "ADMIN_LOGINS": ""
+  }
+}

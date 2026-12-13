@@ -1,0 +1,104 @@
+import { describe, expect, it } from 'vitest';
+import { checkName, checkPack, checkTags, MAX_PACK_BYTES, parseImageDataUrl } from '../src/shared/validate';
+import { pack, smallPack, tinyWebp } from './helpers';
+
+describe('checkPack', () => {
+  it('accepts the Nadeshiko sample pack', () => {
+    const r = checkPack(pack());
+    expect(r.ok).toBe(true);
+    if (!r.ok) return;
+    expect(r.value.size).toBeLessThan(MAX_PACK_BYTES);
+    expect(r.value.thumb).toBe(pack().layers.flat); // flat picture is the thumbnail
+  });
+
+  it('falls back to the face layer for the thumbnail', () => {
+    const p = smallPack();
+    delete p.layers.flat;
+    const r = checkPack(p);
+    expect(r.ok && r.value.thumb).toBe(p.layers.face);
+  });
+
+  it('allows null optional layers (the Maker writes eyes: null without an eye pair)', () => {
+    const p = smallPack();
+    p.layers.eyes = null;
+    expect(checkPack(p).ok).toBe(true);
+  });
+
+  it('drops unknown top-level fields such as debug', () => {
+    const r = checkPack({ ...smallPack(), debug: { big: 'x' } });
+    expect(r.ok && 'debug' in r.value.pack).toBe(false);
+  });
+
+  it('rejects a pack over 1 MB', () => {
+    const p = smallPack();
+    // A valid WebP header followed by enough (well-formed base64) padding to cross the limit.
+    p.layers.back = tinyWebp() + 'AAAA'.repeat(MAX_PACK_BYTES / 4);
+    const r = checkPack(p);
+    expect(r).toMatchObject({ ok: false, code: 'payload_too_large' });
+  });
+
+  it.each([
+    ['wrong format', { format: 'something-else' }],
+    ['wrong version', { version: 2 }],
+    ['missing rig', { rig: undefined }],
+    ['rig not an object', { rig: [1, 2] }],
+    ['layers missing', { layers: undefined }],
+  ])('rejects %s', (_, patch) => {
+    const r = checkPack({ ...smallPack(), ...patch });
+    expect(r).toMatchObject({ ok: false, code: 'invalid_pack' });
+  });
+
+  it('rejects a pack without a face layer', () => {
+    const p = smallPack();
+    (p.layers as Record<string, unknown>).face = null;
+    expect(checkPack(p)).toMatchObject({ ok: false, code: 'invalid_pack' });
+  });
+
+  it.each([
+    ['a remote URL', 'https://evil.example/track.png'],
+    ['a protocol-relative URL', '//evil.example/a.webp'],
+    ['an SVG data URL', 'data:image/svg+xml;base64,PHN2ZyB4bWxucz0iaHR0cDovL3d3dy53My5vcmcvMjAwMC9zdmciLz4='],
+    ['a javascript: URL', 'javascript:alert(1)'],
+    ['a non-base64 data URL', 'data:image/png,%89PNG'],
+    ['a data URL whose bytes are not the claimed type', `data:image/png;base64,${tinyWebp().split(',')[1]}`],
+    ['a number', 42],
+  ])('rejects a layer that is %s', (_, value) => {
+    const p = smallPack();
+    (p.layers as Record<string, unknown>).hair = value;
+    expect(checkPack(p)).toMatchObject({ ok: false, code: 'invalid_pack' });
+  });
+
+  it('rejects unknown layer keys', () => {
+    const p = smallPack();
+    (p.layers as Record<string, unknown>).extra = tinyWebp();
+    expect(checkPack(p)).toMatchObject({ ok: false, code: 'invalid_pack' });
+  });
+});
+
+describe('parseImageDataUrl', () => {
+  it('accepts WebP, PNG and JPEG with matching bytes', () => {
+    const png = btoa(String.fromCharCode(0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a, 0, 0, 0, 0));
+    const jpg = btoa(String.fromCharCode(0xff, 0xd8, 0xff, 0xe0, 0, 0, 0, 0, 0, 0, 0, 0));
+    expect(parseImageDataUrl(tinyWebp())?.mime).toBe('image/webp');
+    expect(parseImageDataUrl(`data:image/png;base64,${png}`)?.mime).toBe('image/png');
+    expect(parseImageDataUrl(`data:image/jpeg;base64,${jpg}`)?.mime).toBe('image/jpeg');
+  });
+});
+
+describe('metadata', () => {
+  it('normalizes tags: trim, lower case, dedupe, whitespace to "-"', () => {
+    expect(checkTags(['  Yuru Camp ', 'yuru-camp', 'OC', '', '原创'])).toEqual({ ok: true, value: ['yuru-camp', 'oc', '原创'] });
+  });
+
+  it('limits the number and length of tags', () => {
+    expect(checkTags(Array.from({ length: 9 }, (_, i) => `t${i}`)).ok).toBe(false);
+    expect(checkTags(['x'.repeat(25)]).ok).toBe(false);
+    expect(checkTags(['<script>']).ok).toBe(false);
+  });
+
+  it('limits names by characters, not bytes', () => {
+    expect(checkName('抚'.repeat(40)).ok).toBe(true);
+    expect(checkName('抚'.repeat(41)).ok).toBe(false);
+    expect(checkName('   ').ok).toBe(false);
+  });
+});

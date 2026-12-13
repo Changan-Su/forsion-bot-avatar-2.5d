@@ -1,0 +1,29 @@
+{
+  "name": "bot-avatar-gallery",
+  "private": true,
+  "license": "MIT",
+  "type": "module",
+  "description": "A community gallery for sharing bot-avatar character packs (Cloudflare Workers + D1).",
+  "scripts": {
+    "dev": "wrangler dev",
+    "dev:web": "pnpm --dir web dev",
+    "build": "pnpm --dir web build",
+    "deploy": "pnpm build && wrangler deploy",
+    "typecheck": "tsc --noEmit && pnpm --dir web typecheck",
+    "test": "pnpm build && vitest run && vitest run --config web/vitest.config.ts",
+    "test:watch": "vitest",
+    "db:migrate:local": "wrangler d1 migrations apply bot-avatar-gallery --local",
+    "db:migrate:remote": "wrangler d1 migrations apply bot-avatar-gallery --remote",
+    "cf-typegen": "wrangler types --env-interface CloudflareBindings"
+  },
+  "dependencies": {
+    "hono": "^4.13.24"
+  },
+  "devDependencies": {
+    "@cloudflare/vitest-plugin": "^1.11.3",
+    "@cloudflare/workers-types": "^5.20261209.1",
+    "typescript": "^7.0.2",
+    "vitest": "~4.1.12",
+    "wrangler": "^4.173.1"
+  }
+}

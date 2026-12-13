@@ -14,8 +14,12 @@
   },
   "scripts": {
     "dev": "pnpm --filter playground dev",
+    "dev:gallery": "pnpm --filter bot-avatar-gallery dev",
+    "dev:gallery:web": "pnpm --filter bot-avatar-gallery dev:web",
     "build": "pnpm --filter playground build",
-    "typecheck": "pnpm --filter @bot-avatar/ui typecheck && pnpm --filter playground typecheck"
+    "build:gallery": "pnpm --filter bot-avatar-gallery build",
+    "test:gallery": "pnpm --filter bot-avatar-gallery test",
+    "typecheck": "pnpm --filter @bot-avatar/ui typecheck && pnpm --filter playground typecheck && pnpm --filter bot-avatar-gallery typecheck"
   },
   "packageManager": "pnpm@11.8.0"
 }

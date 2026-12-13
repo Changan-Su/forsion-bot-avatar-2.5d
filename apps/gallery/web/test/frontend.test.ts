@@ -1,0 +1,217 @@
+import { afterEach, describe, expect, it, vi } from 'vitest';
+import { buildPlaygroundImportUrl, buildPlaygroundOrigins, normalizeOrigin } from '@/config';
+import { en } from '@/i18n/en';
+import { zh } from '@/i18n/zh';
+import { formatBytes, setLocale, t } from '@/i18n';
+import {
+  MAKER_MSG_TYPE,
+  clearPendingPack,
+  loadPendingPack,
+  savePendingPack,
+  startMakerBridge,
+} from '@/lib/maker-bridge';
+import type { AvatarPack } from '@shared/types';
+
+function tinyWebp(): string {
+  const bytes = new Uint8Array(36);
+  bytes.set([0x52, 0x49, 0x46, 0x46], 0);
+  bytes.set([0x57, 0x45, 0x42, 0x50], 8);
+  return `data:image/webp;base64,${btoa(String.fromCharCode(...bytes))}`;
+}
+
+function validPack(name = 'TestBot'): AvatarPack {
+  return {
+    format: 'bot-avatar-pack',
+    version: 1,
+    name,
+    rig: { head: { x: 0.5, y: 0.5 } },
+    layers: { face: tinyWebp(), flat: tinyWebp() },
+  };
+}
+
+function flattenKeys(obj: Record<string, unknown>, prefix = ''): string[] {
+  const keys: string[] = [];
+  for (const [k, v] of Object.entries(obj)) {
+    const full = prefix ? `${prefix}.${k}` : k;
+    if (v && typeof v === 'object') {
+      keys.push(...flattenKeys(v as Record<string, unknown>, full));
+    } else {
+      keys.push(full);
+    }
+  }
+  return keys.sort();
+}
+
+describe('config helpers', () => {
+  it('normalizes valid http(s) origins and rejects invalid ones', () => {
+    expect(normalizeOrigin('https://bot-avatar.com/foo/bar')).toBe('https://bot-avatar.com');
+    expect(normalizeOrigin('http://localhost:5173/')).toBe('http://localhost:5173');
+    expect(normalizeOrigin('javascript:alert(1)')).toBeNull();
+    expect(normalizeOrigin('not a url')).toBeNull();
+  });
+
+  it('builds playground origins whitelist cleanly for prod vs dev', () => {
+    expect(buildPlaygroundOrigins('https://bot-avatar.com', undefined, false)).toEqual([
+      'https://bot-avatar.com',
+    ]);
+    expect(buildPlaygroundOrigins('https://bot-avatar.com', 'https://staging.bot-avatar.com/', false)).toEqual([
+      'https://bot-avatar.com',
+      'https://staging.bot-avatar.com',
+    ]);
+    const devList = buildPlaygroundOrigins('https://bot-avatar.com', undefined, true);
+    expect(devList).toContain('https://bot-avatar.com');
+    expect(devList).toContain('http://localhost:5173');
+    expect(devList).toContain('http://127.0.0.1:5173');
+  });
+
+  it('builds hash-routed playground import URL with encoded absolute pack URL', () => {
+    const url = buildPlaygroundImportUrl('abc_123', 'https://gallery.bot-avatar.com', 'https://bot-avatar.com');
+    expect(url).toBe(
+      'https://bot-avatar.com/#/import?pack=https%3A%2F%2Fgallery.bot-avatar.com%2Fapi%2Favatars%2Fabc_123%2Fpack',
+    );
+  });
+});
+
+describe('i18n coverage', () => {
+  it('has identical keys in en and zh dictionaries with non-empty values', () => {
+    const enKeys = flattenKeys(en as unknown as Record<string, unknown>);
+    const zhKeys = flattenKeys(zh as unknown as Record<string, unknown>);
+    expect(zhKeys).toEqual(enKeys);
+    for (const key of enKeys) {
+      setLocale('en');
+      expect(t(key).length, `en:${key}`).toBeGreaterThan(0);
+      setLocale('zh');
+      expect(t(key).length, `zh:${key}`).toBeGreaterThan(0);
+    }
+  });
+
+  it('interpolates parameters and switches locales reactively', () => {
+    setLocale('en');
+    expect(t('home.likesLabel', { count: 7 })).toBe('7 likes');
+    setLocale('zh');
+    expect(t('home.likesLabel', { count: 7 })).toBe('7 次点赞');
+    expect(formatBytes(512)).toBe('512 B');
+    expect(formatBytes(2048)).toBe('2.0 KB');
+  });
+});
+
+describe('maker postMessage bridge & sessionStorage staging', () => {
+  const store = new Map<string, string>();
+  const listeners: ((e: MessageEvent) => void)[] = [];
+  const origWindow = globalThis.window;
+  const origSession = globalThis.sessionStorage;
+
+  function installMockBrowser(opener: { postMessage: ReturnType<typeof vi.fn> } | null) {
+    store.clear();
+    listeners.length = 0;
+    Object.defineProperty(globalThis, 'sessionStorage', {
+      configurable: true,
+      value: {
+        getItem: (k: string) => store.get(k) ?? null,
+        setItem: (k: string, v: string) => {
+          store.set(k, v);
+        },
+        removeItem: (k: string) => {
+          store.delete(k);
+        },
+      },
+    });
+    Object.defineProperty(globalThis, 'window', {
+      configurable: true,
+      value: {
+        opener,
+        addEventListener: (_type: string, fn: (e: MessageEvent) => void) => listeners.push(fn),
+        removeEventListener: (_type: string, fn: (e: MessageEvent) => void) => {
+          const idx = listeners.indexOf(fn);
+          if (idx >= 0) listeners.splice(idx, 1);
+        },
+      },
+    });
+  }
+
+  afterEach(() => {
+    Object.defineProperty(globalThis, 'window', { configurable: true, value: origWindow });
+    Object.defineProperty(globalThis, 'sessionStorage', { configurable: true, value: origSession });
+  });
+
+  it('sends ready to opener with * and accepts pack only from allowed origins', () => {
+    const opener = { postMessage: vi.fn() };
+    installMockBrowser(opener);
+
+    const onPack = vi.fn();
+    const onInvalidPack = vi.fn();
+    const bridge = startMakerBridge({
+      fromMaker: true,
+      onPack,
+      onInvalidPack,
+      allowedOrigin: (o) => o === 'https://bot-avatar.com',
+    });
+
+    expect(bridge.waiting).toBe(true);
+    expect(opener.postMessage).toHaveBeenCalledWith(
+      { type: MAKER_MSG_TYPE, step: 'ready' },
+      '*',
+    );
+
+    // Message from disallowed origin must be ignored
+    const pack = validPack('Nadeshiko');
+    listeners[0]({
+      origin: 'https://evil.example',
+      source: opener,
+      data: { type: MAKER_MSG_TYPE, step: 'pack', pack },
+    } as unknown as MessageEvent);
+    expect(onPack).not.toHaveBeenCalled();
+
+    // Message from allowed origin is accepted and persisted to sessionStorage
+    listeners[0]({
+      origin: 'https://bot-avatar.com',
+      source: opener,
+      data: { type: MAKER_MSG_TYPE, step: 'pack', pack },
+    } as unknown as MessageEvent);
+    expect(onPack).toHaveBeenCalledTimes(1);
+    expect(onPack.mock.calls[0][0].pack.name).toBe('Nadeshiko');
+
+    // Simulates returning from GitHub OAuth login (opener lost)
+    const restored = loadPendingPack();
+    expect(restored?.pack.name).toBe('Nadeshiko');
+    clearPendingPack();
+    expect(loadPendingPack()).toBeNull();
+  });
+
+  it('reports invalid packs from allowed origin without saving', () => {
+    const opener = { postMessage: vi.fn() };
+    installMockBrowser(opener);
+
+    const onPack = vi.fn();
+    const onInvalidPack = vi.fn();
+    startMakerBridge({
+      fromMaker: true,
+      onPack,
+      onInvalidPack,
+      allowedOrigin: (o) => o === 'https://bot-avatar.com',
+    });
+
+    listeners[0]({
+      origin: 'https://bot-avatar.com',
+      source: opener,
+      data: { type: MAKER_MSG_TYPE, step: 'pack', pack: { format: 'wrong' } },
+    } as unknown as MessageEvent);
+
+    expect(onPack).not.toHaveBeenCalled();
+    expect(onInvalidPack).toHaveBeenCalledTimes(1);
+    expect(loadPendingPack()).toBeNull();
+  });
+
+  it('does nothing when not opened from maker or without opener', () => {
+    installMockBrowser(null);
+    const bridge = startMakerBridge({
+      fromMaker: true,
+      onPack: vi.fn(),
+      onInvalidPack: vi.fn(),
+    });
+    expect(bridge.waiting).toBe(false);
+
+    expect(savePendingPack(JSON.stringify(validPack('Staged')))).toBe(true);
+    expect(loadPendingPack()?.pack.name).toBe('Staged');
+  });
+});

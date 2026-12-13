@@ -33,3 +33,9 @@ jobs:
 
       - name: Build playground
         run: pnpm build
+
+      - name: Build gallery
+        run: pnpm build:gallery
+
+      - name: Test gallery
+        run: pnpm test:gallery
