@@ -240,9 +240,7 @@ export const zh: Messages = {
   },
   terms: {
     title: '服务条款',
-    subtitle: '使用 bot-avatar 角色社区需遵守的服务说明、授权许可与社区准则。',
     updated: '最近更新：2026 年 12 月',
-    switchPrivacy: '隐私政策',
     s1Title: '一、服务说明与「按现状」免责声明',
     s1Body:
       'bot-avatar 角色社区是一个用于分享、在线预览及向 Playground 一键导入 bot-avatar 交互式角色包的开放社区平台。本站按「现状（AS-IS）」与「现有可用状态」提供服务，不对服务的持续可用性、数据永久留存或特定用途适用性作任何明示或暗示担保。请妥善保留你所创作角色包的本地 .json 备份。',
@@ -261,9 +259,7 @@ export const zh: Messages = {
   },
   privacy: {
     title: '隐私政策',
-    subtitle: '如实说明 bot-avatar 角色社区收集、存储与绝不触碰的数据范围。',
     updated: '最近更新：2026 年 12 月',
-    switchTerms: '服务条款',
     s1Title: '一、GitHub OAuth 登录与账号存储字段',
     s1Body:
       '本站登录采用 GitHub OAuth 且仅请求空权限范围（empty scope，仅公开资料）——不会申请读取你的电子邮箱、私有仓库或组织权限。在登录回调瞬间，服务端仅使用一次短期 access_token 调用 GET https://api.github.com/user 读取公开资料，随后立即丢弃该令牌，绝不在数据库或 Cookie 中保存。Cloudflare D1 的 users 表仅保存不可变的 GitHub 数字用户 ID（github_id）、用户名（login）、公开头像链接（avatar_url）、首次登录时间戳（created_at）以及（如发生违规处罚时的）封禁时间与原因。',

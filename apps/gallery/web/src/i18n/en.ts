@@ -238,9 +238,7 @@ export const en = {
   },
   terms: {
     title: 'Terms of Service',
-    subtitle: 'Terms, licensing, and community guidelines governing your use of bot-avatar Gallery.',
     updated: 'Last updated: December 2026',
-    switchPrivacy: 'Privacy Policy',
     s1Title: '1. Service Scope & "As-Is" Disclaimer',
     s1Body:
       'bot-avatar Gallery is an open community platform for sharing, previewing, and importing interactive character packs created for bot-avatar. The service is provided "AS IS" and "AS AVAILABLE" without warranties of any kind, whether express or implied, including continuous availability, data permanence, or fitness for a particular purpose. Please keep local .json backups of your creations.',
@@ -259,9 +257,7 @@ export const en = {
   },
   privacy: {
     title: 'Privacy Policy',
-    subtitle: 'Exact disclosure of what data bot-avatar Gallery collects, stores, and never touches.',
     updated: 'Last updated: December 2026',
-    switchTerms: 'Terms of Service',
     s1Title: '1. GitHub OAuth Sign-In & Account Data',
     s1Body:
       'Sign-in uses GitHub OAuth with an empty OAuth scope (public profile access only — we do not request your email address, private repositories, or organization permissions). During the OAuth callback, the short-lived GitHub access_token is used once to read GET https://api.github.com/user and is immediately discarded — it is never stored in our database or cookies. Our Cloudflare D1 users table stores only your immutable numeric GitHub user ID (github_id), username (login), public avatar URL (avatar_url), first sign-in timestamp (created_at), and administrative ban status or reason if moderated.',

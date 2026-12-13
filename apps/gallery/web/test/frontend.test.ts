@@ -1,4 +1,6 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
+import { createSSRApp } from 'vue';
+import { renderToString } from 'vue/server-renderer';
 import { createMemoryHistory, createRouter } from 'vue-router';
 import { DEFAULT_THEME_STORAGE_KEY, useTheme } from '@bot-avatar/ui/theme';
 import { buildPlaygroundImportUrl, buildPlaygroundOrigins, normalizeOrigin } from '@/config';
@@ -15,6 +17,8 @@ import {
 import { avatarStatusTone, reportStatusTone } from '@/lib/status';
 import { createGalleryRouter, routes } from '@/router';
 import { banReason, isBanned, user } from '@/stores/auth';
+import PrivacyView from '@/views/PrivacyView.vue';
+import TermsView from '@/views/TermsView.vue';
 import type { AvatarPack } from '@shared/types';
 
 function tinyWebp(): string {
@@ -288,6 +292,12 @@ describe('OAuth legal routes (/terms, /privacy, and legacy /rules redirect)', ()
   it('replaces legacy rules dictionary entries with bilingual terms and privacy sections', () => {
     expect('rules' in en).toBe(false);
     expect('footerRules' in en.site).toBe(false);
+    expect('subtitle' in en.terms).toBe(false);
+    expect('switchPrivacy' in en.terms).toBe(false);
+    expect('subtitle' in en.privacy).toBe(false);
+    expect('switchTerms' in en.privacy).toBe(false);
+    expect('backHome' in en.common).toBe(true);
+    expect('publishCta' in en.home).toBe(true);
 
     setLocale('en');
     expect(t('site.footerTerms')).toBe('Terms of Service');
@@ -303,5 +313,33 @@ describe('OAuth legal routes (/terms, /privacy, and legacy /rules redirect)', ()
     expect(t('site.footerPrivacy')).toBe('隐私政策');
     expect(t('publish.disclaimerTermsLink')).toBe('服务条款');
     expect(t('publish.disclaimerPrivacyLink')).toBe('隐私政策');
+  });
+
+  it('renders /terms and /privacy in cardless prose blog format with updated date under h1 and no footer buttons', async () => {
+    setLocale('zh');
+    const privacyHtml = await renderToString(createSSRApp(PrivacyView));
+    const termsHtml = await renderToString(createSSRApp(TermsView));
+
+    for (const html of [privacyHtml, termsHtml]) {
+      expect(html).toContain('<article');
+      expect(html).toContain('class="prose"');
+      expect(html).not.toContain('class="card');
+      expect(html).not.toContain('<footer');
+      expect(html).not.toContain('<section');
+      expect(html).not.toContain('<button');
+      expect(html).not.toContain('<a ');
+      expect(html).not.toContain(t('common.backHome'));
+      expect((html.match(/<h2[\s>]/g) ?? []).length).toBe(5);
+    }
+
+    expect(privacyHtml).toMatch(/<h1[^>]*>隐私政策<\/h1>\s*<p[^>]*class="updated"[^>]*>最近更新：2026 年 12 月<\/p>/);
+    expect(termsHtml).toMatch(/<h1[^>]*>服务条款<\/h1>\s*<p[^>]*class="updated"[^>]*>最近更新：2026 年 12 月<\/p>/);
+
+    setLocale('en');
+    const privacyEnHtml = await renderToString(createSSRApp(PrivacyView));
+    expect(privacyEnHtml).toMatch(
+      /<h1[^>]*>Privacy Policy<\/h1>\s*<p[^>]*class="updated"[^>]*>Last updated: December 2026<\/p>/,
+    );
+    expect(privacyEnHtml).toContain('1. GitHub OAuth Sign-In &amp; Account Data');
   });
 });
