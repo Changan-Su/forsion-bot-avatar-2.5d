@@ -3,11 +3,11 @@ import { UiButton, UiCard } from '@bot-avatar/ui';
 import { t } from '@/i18n';
 
 const sections = [
-  { title: 'rules.s1Title', body: 'rules.s1Body' },
-  { title: 'rules.s2Title', body: 'rules.s2Body' },
-  { title: 'rules.s3Title', body: 'rules.s3Body' },
-  { title: 'rules.s4Title', body: 'rules.s4Body' },
-  { title: 'rules.s5Title', body: 'rules.s5Body' },
+  { title: 'privacy.s1Title', body: 'privacy.s1Body' },
+  { title: 'privacy.s2Title', body: 'privacy.s2Body' },
+  { title: 'privacy.s3Title', body: 'privacy.s3Body' },
+  { title: 'privacy.s4Title', body: 'privacy.s4Body' },
+  { title: 'privacy.s5Title', body: 'privacy.s5Body' },
 ] as const;
 </script>
 
@@ -15,8 +15,11 @@ const sections = [
   <div class="container page">
     <UiCard tag="article" pad="lg" class="article">
       <header class="head">
-        <h1>{{ t('rules.title') }}</h1>
-        <p>{{ t('rules.subtitle') }}</p>
+        <div class="head-top">
+          <h1>{{ t('privacy.title') }}</h1>
+          <span class="updated">{{ t('privacy.updated') }}</span>
+        </div>
+        <p>{{ t('privacy.subtitle') }}</p>
       </header>
 
       <section v-for="sec in sections" :key="sec.title" class="section">
@@ -26,6 +29,7 @@ const sections = [
 
       <footer class="foot">
         <UiButton to="/" variant="secondary">{{ t('common.backHome') }}</UiButton>
+        <UiButton to="/terms" variant="secondary" icon="book">{{ t('privacy.switchTerms') }}</UiButton>
         <UiButton to="/publish" variant="primary" icon="plus">{{ t('home.publishCta') }}</UiButton>
       </footer>
     </UiCard>
@@ -51,10 +55,23 @@ const sections = [
   border-bottom: 1px solid var(--border);
 }
 
+.head-top {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 10px;
+}
+
 .head h1 {
   font-size: clamp(24px, 3.2vw, 32px);
   font-weight: 720;
   letter-spacing: -0.02em;
+}
+
+.updated {
+  font-size: 13px;
+  color: var(--text-3);
 }
 
 .head p {

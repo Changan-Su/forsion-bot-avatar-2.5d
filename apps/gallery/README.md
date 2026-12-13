@@ -79,6 +79,10 @@ pnpm test:gallery       # 先构建前端，再跑 workerd 后端/SPA 测试与 
 | Homepage URL | 站点地址，例如 `https://gallery.example.com` |
 | Authorization callback URL | `https://<站点域名>/api/auth/callback` |
 
+若 OAuth 平台审核或应用简介需填写法律条款地址，本站内置公开页面：
+- **服务条款（Terms of Service）**：`https://<站点域名>/terms`（旧路径 `/rules` 自动重定向至此）
+- **隐私政策（Privacy Policy）**：`https://<站点域名>/privacy`
+
 本地开发建议**另建一个** OAuth App，回调地址填 `http://localhost:8787/api/auth/callback`（GitHub 一个 OAuth App 只能填一个回调地址）。
 
 只申请公开资料权限（scope 为空）。登录时用 access token 读一次 `GET /user`，之后不保存 token。
@@ -233,7 +237,7 @@ pnpm dev:gallery:web    # optional Vite HMR on http://localhost:5174 (set APP_OR
 
 Without a GitHub OAuth app, set `DEV_LOGIN=1` in `apps/gallery/.dev.vars` and sign in on `localhost`/`127.0.0.1` via the header's Dev Sign In modal or `POST /api/dev/login {"login":"alice"}` (loopback only; never set in production). Add the returned `githubId` to `ADMIN_GITHUB_IDS` to access `/admin`. Run `pnpm typecheck`, `pnpm build:gallery`, and `pnpm test:gallery` from the repo root to verify the Worker, D1 migrations, SPA fallback, and web unit tests.
 
-**GitHub OAuth App & secrets:** set the callback URL to `https://<your domain>/api/auth/callback` (use a separate OAuth app with `http://localhost:8787/api/auth/callback` for local dev). No scopes are requested; the access token is used once and never stored. Set `GITHUB_CLIENT_ID`, `GITHUB_CLIENT_SECRET`, and `SESSION_SECRET` (32+ random bytes) via `wrangler secret put` in `apps/gallery/`. Configure vars:
+**GitHub OAuth App & secrets:** set the Homepage URL to `https://<your domain>` and the callback URL to `https://<your domain>/api/auth/callback` (use a separate OAuth app with `http://localhost:8787/api/auth/callback` for local dev). Public OAuth legal pages are served at `https://<your domain>/terms` (Terms of Service; legacy `/rules` redirects here) and `https://<your domain>/privacy` (Privacy Policy), both linked from the global site footer and publish page. No scopes are requested; the access token is used once and never stored. Set `GITHUB_CLIENT_ID`, `GITHUB_CLIENT_SECRET`, and `SESSION_SECRET` (32+ random bytes) via `wrangler secret put` in `apps/gallery/`. Configure vars:
 - `ADMIN_GITHUB_IDS`: comma-separated immutable numeric GitHub user IDs with admin rights.
 - `PLAYGROUND_ORIGINS`: origins allowed to fetch packs cross-origin.
 - `APP_ORIGINS` (optional): extra origins allowed to send write requests (e.g., Vite dev server).

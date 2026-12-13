@@ -16,7 +16,8 @@ export const zh: Messages = {
     switchLang: 'EN',
     themeLight: '浅色模式',
     themeDark: '深色模式',
-    footerRules: '社区规则与免责声明',
+    footerTerms: '服务条款',
+    footerPrivacy: '隐私政策',
     footerPlayground: '打开 Playground',
     footerNote: '分享与发现适用于 bot-avatar 的交互式角色包。',
   },
@@ -147,17 +148,18 @@ export const zh: Messages = {
     tagsPlaceholder: '输入标签后按回车添加（如 anime、原创、pixel）',
     tagsAdd: '添加',
     tagsHint: '最多 {max} 个标签，仅支持字母、数字、文字及 "-"、"_"、"."。',
-    disclaimerTitle: '免责声明与分享确认',
+    disclaimerTitle: '服务条款、署名与分享确认',
     disclaimerText:
-      '我了解社区允许同人作品，确认我有权分享此角色包或已清楚注明原作与来源，并同意违规内容可能会因举报而被隐藏或下架。',
-    disclaimerLink: '查看完整社区规则',
+      '我确认有权分享此角色包（同人作品已清楚注明原作与来源），并已阅读且同意本站的服务条款与隐私政策（包括违规内容的举报隐藏与下架机制）。',
+    disclaimerTermsLink: '服务条款',
+    disclaimerPrivacyLink: '隐私政策',
     submit: '发布角色',
     submitting: '发布中…',
     invalidJson: '文件不是合法的 JSON 格式。',
     fileTooLarge: '文件大小超过 1 MB 限制（当前 {size}）。',
     packInvalid: '角色包校验未通过：{message}',
     needPack: '请先上传有效的角色包文件。',
-    needDisclaimer: '请先勾选同意免责声明后再发布。',
+    needDisclaimer: '请先勾选同意服务条款与隐私政策后再发布。',
   },
   edit: {
     title: '编辑角色',
@@ -236,24 +238,47 @@ export const zh: Messages = {
     noDetail: '未填写补充说明。',
     actionSuccess: '操作成功。',
   },
-  rules: {
-    title: '社区规则与免责声明',
-    subtitle: '简洁明确的社区公约，共同维护友善、合规的 bot-avatar 角色分享环境。',
-    s1Title: '一、同人作品与原作署名',
+  terms: {
+    title: '服务条款',
+    subtitle: '使用 bot-avatar 角色社区需遵守的服务说明、授权许可与社区准则。',
+    updated: '最近更新：2026 年 12 月',
+    switchPrivacy: '隐私政策',
+    s1Title: '一、服务说明与「按现状」免责声明',
     s1Body:
-      '社区欢迎原创角色，也允许分享同人作品。发布同人或二次创作角色包时，请在简介或标签中清楚注明原作名称及原作者信息。',
-    s2Title: '二、分享权利与责任',
+      'bot-avatar 角色社区是一个用于分享、在线预览及向 Playground 一键导入 bot-avatar 交互式角色包的开放社区平台。本站按「现状（AS-IS）」与「现有可用状态」提供服务，不对服务的持续可用性、数据永久留存或特定用途适用性作任何明示或暗示担保。请妥善保留你所创作角色包的本地 .json 备份。',
+    s2Title: '二、账号责任、发布配额与频率限制',
     s2Body:
-      '发布角色包即代表你确认该素材由你本人创作、已获得分享许可，或在尊重原作者的前提下以善意方式分享并注明来源。请勿未经授权搬运他人的付费素材或明确禁止转载的作品。',
-    s3Title: '三、禁止发布的内容',
+      '发布、点赞与举报功能需使用有效的 GitHub 账号登录。你需对本人账号下的行为负责，不得使用自动化脚本刷量或绕过平台限流措施。为保障公共服务稳定可持续，平台实施固定窗口频率限制与单用户发布配额（滚动 24 小时最多发布 10 个角色，单账号累计最多保存 50 个角色）。',
+    s3Title: '三、原创与同人作品署名及平台展示许可',
     s3Body:
-      '禁止上传色情低俗（NSFW）、血腥暴力、仇恨骚扰、违法违规或伪造/恶意文件。社区仅接收符合 bot-avatar v1 规范、图层为内联 WebP/PNG/JPEG 且总大小不超过 1 MB 的角色包。',
-    s4Title: '四、举报、审核与封禁机制',
+      '社区欢迎原创角色，也支持善意分享同人作品；发布同人或二次创作角色包时，请在简介或标签中清楚注明原作名称及原作者信息。你保留对上传内容原有的合法权利；点击发布即代表你确认有权分享该素材，并授予 bot-avatar 角色社区一项非独占、全球性、免费的许可，在作品存续期间托管该角色包、提取缩略图、公开展示，并向用户提供 .json 下载与 Playground 一键导入。',
+    s4Title: '四、禁止发布的内容与技术规范',
     s4Body:
-      '任何已登录用户均可就版权问题、不当内容或其他原因提交举报。管理员核实后可对角色执行隐藏待审、永久下架或恢复上架，并对严重或屡次违规账号执行封禁。处于审核或下架状态的角色不可由作者编辑或删除，以保留完整审核记录。',
-    s5Title: '五、账号与隐私说明',
+      '禁止上传色情低俗（NSFW）、血腥暴力、仇恨言论、骚扰攻击、违法违规内容、未经授权搬运的付费素材或原作者明确禁止转载的作品，以及伪造或恶意构造的数据。技术规范上，平台仅接收符合 bot-avatar-pack v1 格式、总大小不超过 1 MB 且图层为内联 data:image/(webp|png|jpeg);base64 的角色包，外链 URL、SVG 与脚本内容一律拒绝。',
+    s5Title: '五、举报审核、下架封禁与审核证据留存',
     s5Body:
-      '登录采用 GitHub OAuth，仅读取公开资料（用户名与头像）。访问令牌仅在登录瞬间用于获取资料，不会在服务端保存。你可以随时删除未被举报或审核锁定的已发布角色。',
+      '任何已登录用户均可就版权争议、不当内容或其他违规情形提交举报。管理员核实后可对角色执行隐藏待审、永久下架或恢复上架，并对严重或屡次违规账号执行封禁（停用一切写操作权限）。为保护审核审计证据链完整，处于隐藏待审、已下架状态或存在举报记录的作品，作者侧将锁定不可编辑或删除。',
+  },
+  privacy: {
+    title: '隐私政策',
+    subtitle: '如实说明 bot-avatar 角色社区收集、存储与绝不触碰的数据范围。',
+    updated: '最近更新：2026 年 12 月',
+    switchTerms: '服务条款',
+    s1Title: '一、GitHub OAuth 登录与账号存储字段',
+    s1Body:
+      '本站登录采用 GitHub OAuth 且仅请求空权限范围（empty scope，仅公开资料）——不会申请读取你的电子邮箱、私有仓库或组织权限。在登录回调瞬间，服务端仅使用一次短期 access_token 调用 GET https://api.github.com/user 读取公开资料，随后立即丢弃该令牌，绝不在数据库或 Cookie 中保存。Cloudflare D1 的 users 表仅保存不可变的 GitHub 数字用户 ID（github_id）、用户名（login）、公开头像链接（avatar_url）、首次登录时间戳（created_at）以及（如发生违规处罚时的）封禁时间与原因。',
+    s2Title: '二、角色包、互动数据与审核审计快照',
+    s2Body:
+      '当你发布角色、点赞或提交举报时，D1 数据库（avatars、avatar_tags、likes）会保存角色包 JSON、提取的内联缩略图、名称、简介、规范化标签、时间戳及点赞关联。已发布的角色包及作者的 GitHub 用户名与公开头像属于公开信息，供访客浏览、下载或导入 Playground。提交举报时，reports 表会记录举报人 ID、原因、补充说明、作品版本号以及目标角色 ID、名称与作者 ID 快照；即使作品后续被删除，举报审计快照仍会保留以防篡改。',
+    s3Title: '三、必要功能性 Cookie 与本地存储（零追踪）',
+    s3Body:
+      '本站不使用任何广告 Cookie、第三方统计分析或跨站追踪脚本，仅使用维持功能所必需的存储项：（1）gallery_session：HttpOnly、Secure、SameSite=Lax 的 HMAC-SHA256 签名会话 Cookie，仅含站内用户 ID 与 30 天过期时间；（2）gallery_oauth_state：作用域限定为 /api/auth、有效期 10 分钟的签名防伪 Cookie，用于防范 OAuth 登录 CSRF，回调校验后立即清除；（3）浏览器 localStorage 中的 bot-avatar:theme（深浅色主题）与 gallery-locale（语言偏好），以及 sessionStorage 中的 bot-avatar-gallery:pending-maker-pack（仅用于在跳转 GitHub 登录期间临时保留从 Playground Maker 传入的待发布角色包）。',
+    s4Title: '四、防刷限流、客户端 IP 与托管基础设施',
+    s4Body:
+      '本站后端接口、静态资源与数据库均托管于 Cloudflare Workers 与 Cloudflare D1，边缘节点会处理必要的标准网络元数据以承载请求并抵御网络滥用。在应用层，客户端 IP（CF-Connecting-IP）仅用于登录接口在 D1 rate_limits 表中执行 60 秒固定窗口防刷计数（login:ip:<ip>），不会与用户资料绑定，也不会记录浏览历史。',
+    s5Title: '五、数据控制、自助删除与联系方式',
+    s5Body:
+      '你可以随时点击退出登录（清除 gallery_session），也可在「我的角色」（/me）页面自助编辑或永久删除你发布的角色——删除操作会从 D1 中移除对应的角色包、缩略图、标签与点赞记录（若作品处于隐藏待审、已下架或存在举报记录，则按《服务条款》锁定以留存审核证据）。你也可随时在 GitHub 的 Settings -> Applications -> Authorized OAuth Apps 中撤销授权。如需咨询账号数据移除或提交审核申诉，请通过 github.com/Jaciezyt/bot-avatar 的 Issues 联系维护者。',
   },
   notFound: {
     title: '404 — 页面不存在',

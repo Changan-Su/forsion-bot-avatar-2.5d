@@ -3,7 +3,7 @@ import { call } from './helpers';
 
 describe('SPA static asset fallback', () => {
   it('serves index.html for client-side history routes', async () => {
-    for (const path of ['/', '/a/demo123', '/a/demo123/edit', '/publish', '/me', '/admin', '/rules']) {
+    for (const path of ['/', '/a/demo123', '/a/demo123/edit', '/publish', '/me', '/admin', '/terms', '/privacy', '/rules']) {
       const res = await call(path);
       expect(res.status, `GET ${path}`).toBe(200);
       expect(res.headers.get('content-type')).toContain('text/html');

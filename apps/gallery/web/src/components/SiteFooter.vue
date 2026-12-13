@@ -13,7 +13,8 @@ import { t } from '@/i18n';
         <p class="footer-note">{{ t('site.footerNote') }}</p>
       </div>
       <div class="footer-links">
-        <RouterLink to="/rules" class="footer-link">{{ t('site.footerRules') }}</RouterLink>
+        <RouterLink to="/terms" class="footer-link">{{ t('site.footerTerms') }}</RouterLink>
+        <RouterLink to="/privacy" class="footer-link">{{ t('site.footerPrivacy') }}</RouterLink>
         <a :href="PLAYGROUND_ORIGIN" target="_blank" rel="noopener noreferrer" class="footer-link ext">
           <span>{{ t('site.footerPlayground') }}</span>
           <Icon name="external-link" :size="13" />

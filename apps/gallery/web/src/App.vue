@@ -1,9 +1,12 @@
 <script setup lang="ts">
 import { onMounted, watchEffect } from 'vue';
+import { useRoute } from 'vue-router';
 import SiteFooter from '@/components/SiteFooter.vue';
 import SiteHeader from '@/components/SiteHeader.vue';
 import { t } from '@/i18n';
 import { refreshAuth } from '@/stores/auth';
+
+const route = useRoute();
 
 onMounted(() => {
   void refreshAuth();
@@ -11,7 +14,9 @@ onMounted(() => {
 
 watchEffect(() => {
   if (typeof document !== 'undefined') {
-    document.title = t('site.title');
+    const siteTitle = t('site.title');
+    const titleKey = typeof route.meta.titleKey === 'string' ? route.meta.titleKey : '';
+    document.title = titleKey ? `${t(titleKey)} · ${siteTitle}` : siteTitle;
   }
 });
 </script>

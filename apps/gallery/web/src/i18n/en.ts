@@ -14,7 +14,8 @@ export const en = {
     switchLang: '中文',
     themeLight: 'Light mode',
     themeDark: 'Dark mode',
-    footerRules: 'Community Guidelines & Disclaimer',
+    footerTerms: 'Terms of Service',
+    footerPrivacy: 'Privacy Policy',
     footerPlayground: 'Open Playground',
     footerNote: 'Share and discover interactive character packs for bot-avatar.',
   },
@@ -145,17 +146,18 @@ export const en = {
     tagsPlaceholder: 'Add a tag and press Enter (e.g. anime, original, pixel)',
     tagsAdd: 'Add',
     tagsHint: 'Up to {max} tags. Letters, digits, "-", "_" and "." only.',
-    disclaimerTitle: 'Community disclaimer & confirmation',
+    disclaimerTitle: 'Terms, attribution & sharing confirmation',
     disclaimerText:
-      'I understand that fan works are allowed, confirm that I have the right to share this pack or have properly credited the original work, and agree that content violating community guidelines may be hidden or removed upon report.',
-    disclaimerLink: 'Read full guidelines',
+      'I confirm that I have the right to share this character pack (or have properly credited the original work for fan creations), and agree to the Terms of Service and Privacy Policy, including moderation or removal of reported violations.',
+    disclaimerTermsLink: 'Terms of Service',
+    disclaimerPrivacyLink: 'Privacy Policy',
     submit: 'Publish avatar',
     submitting: 'Publishing…',
     invalidJson: 'This file is not valid JSON.',
     fileTooLarge: 'File is larger than 1 MB ({size}).',
     packInvalid: 'Pack validation failed: {message}',
     needPack: 'Please upload a valid avatar pack first.',
-    needDisclaimer: 'You must confirm the disclaimer before publishing.',
+    needDisclaimer: 'You must agree to the Terms of Service and Privacy Policy before publishing.',
   },
   edit: {
     title: 'Edit avatar',
@@ -234,24 +236,47 @@ export const en = {
     noDetail: 'No extra details provided.',
     actionSuccess: 'Updated successfully.',
   },
-  rules: {
-    title: 'Community Guidelines & Disclaimer',
-    subtitle: 'Clear, lightweight rules to keep bot-avatar Gallery welcoming, respectful, and sustainable.',
-    s1Title: '1. Fan Works & Attribution',
+  terms: {
+    title: 'Terms of Service',
+    subtitle: 'Terms, licensing, and community guidelines governing your use of bot-avatar Gallery.',
+    updated: 'Last updated: December 2026',
+    switchPrivacy: 'Privacy Policy',
+    s1Title: '1. Service Scope & "As-Is" Disclaimer',
     s1Body:
-      'Original characters and fan works are both welcome. When sharing fan art or derivative characters, please credit the original work and creator clearly in the description and tags.',
-    s2Title: '2. Rights & Responsibility',
+      'bot-avatar Gallery is an open community platform for sharing, previewing, and importing interactive character packs created for bot-avatar. The service is provided "AS IS" and "AS AVAILABLE" without warranties of any kind, whether express or implied, including continuous availability, data permanence, or fitness for a particular purpose. Please keep local .json backups of your creations.',
+    s2Title: '2. Accounts, Quotas & Rate Limits',
     s2Body:
-      'By publishing an avatar pack, you confirm that you created the artwork yourself, have permission to share it, or are sharing it in good faith with proper attribution. Do not re-upload another creator’s paid or explicitly restricted work without permission.',
-    s3Title: '3. Prohibited Content',
+      'Publishing, liking, and reporting require signing in with a valid GitHub account. You are responsible for actions taken under your account and must not abuse automated scripts or circumvent platform limits. To keep the service sustainable, accounts are subject to fixed-window rate limits and per-user publishing quotas (up to 10 newly published avatars per rolling 24 hours and 50 avatars total per account).',
+    s3Title: '3. Original Works, Fan Creations & Platform License',
     s3Body:
-      'Do not upload sexually explicit (NSFW) imagery, gore, hate speech, harassment, illegal material, or deceptive/malicious files. Only valid bot-avatar v1 packs with inline WebP, PNG, or JPEG layers (up to 1 MB) are accepted.',
-    s4Title: '4. Reporting, Moderation & Bans',
+      'Both original characters and fan works are welcome. When sharing fan art or derivative characters, clearly credit the original work and creator in the description or tags. You retain whatever rights you hold in your uploads; by publishing a pack, you confirm that you have the right or good-faith permission to share it, and you grant bot-avatar Gallery a non-exclusive, worldwide, royalty-free license to host, generate thumbnails from, publicly display, and distribute the .json pack for downloads and Playground imports while it remains published.',
+    s4Title: '4. Prohibited Content & Technical Pack Rules',
     s4Body:
-      'Anyone signed in can report an avatar for copyright concerns, inappropriate content, or other issues. Moderators may hide an avatar pending review, permanently remove it, restore it, or ban accounts for severe or repeated violations. Avatars under moderation review cannot be edited or deleted by the author so audit records are preserved.',
-    s5Title: '5. Account & Privacy',
+      'Do not upload sexually explicit (NSFW) imagery, gore or extreme violence, hate speech, harassment, illegal material, unauthorized re-uploads of paid or explicitly restricted assets, or deceptive/malicious payloads. Technically, only valid bot-avatar-pack v1 JSON files up to 1 MB with inline data:image/(webp|png|jpeg);base64 layers are accepted; external URLs, SVG, and scripts are rejected.',
+    s5Title: '5. Reporting, Moderation, Bans & Evidence Preservation',
     s5Body:
-      'Sign-in uses GitHub OAuth with public profile scope only (username and avatar image). Your GitHub access token is used once during sign-in and is never stored. You may delete your unflagged published avatars at any time.',
+      'Signed-in users may report packs for copyright concerns, inappropriate content, or other violations. Administrators may hide an avatar pending review, permanently remove it, restore it, or suspend/ban accounts for severe or repeated violations. To preserve the integrity of moderation audit trails, avatars that are hidden, removed, or associated with moderation report records are locked against author editing and deletion.',
+  },
+  privacy: {
+    title: 'Privacy Policy',
+    subtitle: 'Exact disclosure of what data bot-avatar Gallery collects, stores, and never touches.',
+    updated: 'Last updated: December 2026',
+    switchTerms: 'Terms of Service',
+    s1Title: '1. GitHub OAuth Sign-In & Account Data',
+    s1Body:
+      'Sign-in uses GitHub OAuth with an empty OAuth scope (public profile access only — we do not request your email address, private repositories, or organization permissions). During the OAuth callback, the short-lived GitHub access_token is used once to read GET https://api.github.com/user and is immediately discarded — it is never stored in our database or cookies. Our Cloudflare D1 users table stores only your immutable numeric GitHub user ID (github_id), username (login), public avatar URL (avatar_url), first sign-in timestamp (created_at), and administrative ban status or reason if moderated.',
+    s2Title: '2. User Content, Likes & Moderation Audit Snapshots',
+    s2Body:
+      'When you publish, like, or report content, we store the character pack JSON, extracted inline thumbnail, name, description, normalized tags, timestamps, and like records in D1 (avatars, avatar_tags, likes). Published packs alongside your GitHub username and avatar are public by design so visitors can browse, download, or import them into Playground. When a report is submitted, D1 (reports) stores the reporter account, reason, optional details, content revision, and a snapshot of the target avatar ID, name, and author ID; report snapshots survive avatar deletion to maintain tamper-evident moderation audit records.',
+    s3Title: '3. Functional Cookies & Browser Storage (Zero Tracking)',
+    s3Body:
+      'We use no advertising cookies, third-party analytics, or cross-site trackers. Only strictly necessary functional storage is used: (1) gallery_session — an HttpOnly, Secure, SameSite=Lax HMAC-SHA256 signed cookie holding your internal user ID and a 30-day expiry; (2) gallery_oauth_state — a 10-minute HttpOnly, Secure, SameSite=Lax signed cookie scoped to /api/auth to prevent OAuth CSRF, cleared upon callback; and (3) browser localStorage keys bot-avatar:theme (light/dark mode) and gallery-locale (UI language), plus temporary sessionStorage key bot-avatar-gallery:pending-maker-pack to retain an unsaved pack sent from Playground Maker across OAuth sign-in.',
+    s4Title: '4. Abuse Prevention, Client IP & Infrastructure',
+    s4Body:
+      'The Gallery API, static SPA assets, and database run on Cloudflare Workers and Cloudflare D1, which process standard network metadata at the edge to route traffic and mitigate network abuse. At the application layer, your client IP address (CF-Connecting-IP) is used strictly to key short-lived 60-second fixed-window counters in D1 (rate_limits, login:ip:<ip>) on sign-in endpoints to prevent brute-force abuse, and is never linked to user profiles or browsing history.',
+    s5Title: '5. Your Controls, Content Deletion & Contact',
+    s5Body:
+      'You can sign out at any time (clearing gallery_session) and edit or permanently delete your published avatars from My Avatars (/me) — deleting an avatar removes its pack, thumbnail, tags, and likes from D1 (subject to the moderation lock described in the Terms of Service when an item is hidden, removed, or tied to moderation reports). You may also revoke authorization in your GitHub account under Settings -> Applications -> Authorized OAuth Apps. For account data inquiries or moderation appeals, please open an issue on github.com/Jaciezyt/bot-avatar.',
   },
   notFound: {
     title: '404 — Page Not Found',

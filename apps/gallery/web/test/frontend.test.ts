@@ -1,4 +1,5 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
+import { createMemoryHistory, createRouter } from 'vue-router';
 import { DEFAULT_THEME_STORAGE_KEY, useTheme } from '@bot-avatar/ui/theme';
 import { buildPlaygroundImportUrl, buildPlaygroundOrigins, normalizeOrigin } from '@/config';
 import { en } from '@/i18n/en';
@@ -12,6 +13,7 @@ import {
   startMakerBridge,
 } from '@/lib/maker-bridge';
 import { avatarStatusTone, reportStatusTone } from '@/lib/status';
+import { createGalleryRouter, routes } from '@/router';
 import { banReason, isBanned, user } from '@/stores/auth';
 import type { AvatarPack } from '@shared/types';
 
@@ -253,5 +255,53 @@ describe('@bot-avatar/ui integration and moderation helpers', () => {
     };
     expect(isBanned.value).toBe(true);
     expect(banReason.value).toBe('Repeated policy violations');
+  });
+});
+
+describe('OAuth legal routes (/terms, /privacy, and legacy /rules redirect)', () => {
+  it('registers /terms and /privacy routes with document title metadata', () => {
+    const galleryRouter = createGalleryRouter(createMemoryHistory());
+
+    const terms = galleryRouter.resolve('/terms');
+    expect(terms.name).toBe('terms');
+    expect(terms.meta.titleKey).toBe('terms.title');
+
+    const privacy = galleryRouter.resolve('/privacy');
+    expect(privacy.name).toBe('privacy');
+    expect(privacy.meta.titleKey).toBe('privacy.title');
+  });
+
+  it('redirects legacy /rules path to /terms', async () => {
+    const stubRoutes = routes.map((r) =>
+      'redirect' in r && r.redirect ? r : { ...r, component: { render: () => null } },
+    );
+    const navRouter = createRouter({
+      history: createMemoryHistory(),
+      routes: stubRoutes,
+    });
+
+    await navRouter.push('/rules');
+    expect(navRouter.currentRoute.value.path).toBe('/terms');
+    expect(navRouter.currentRoute.value.name).toBe('terms');
+  });
+
+  it('replaces legacy rules dictionary entries with bilingual terms and privacy sections', () => {
+    expect('rules' in en).toBe(false);
+    expect('footerRules' in en.site).toBe(false);
+
+    setLocale('en');
+    expect(t('site.footerTerms')).toBe('Terms of Service');
+    expect(t('site.footerPrivacy')).toBe('Privacy Policy');
+    expect(t('publish.disclaimerTermsLink')).toBe('Terms of Service');
+    expect(t('publish.disclaimerPrivacyLink')).toBe('Privacy Policy');
+    expect(t('privacy.s1Body')).toContain('empty OAuth scope');
+    expect(t('privacy.s3Body')).toContain('gallery_session');
+    expect(t('privacy.s3Body')).toContain('bot-avatar-gallery:pending-maker-pack');
+
+    setLocale('zh');
+    expect(t('site.footerTerms')).toBe('服务条款');
+    expect(t('site.footerPrivacy')).toBe('隐私政策');
+    expect(t('publish.disclaimerTermsLink')).toBe('服务条款');
+    expect(t('publish.disclaimerPrivacyLink')).toBe('隐私政策');
   });
 });

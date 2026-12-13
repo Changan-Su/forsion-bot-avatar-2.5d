@@ -268,10 +268,17 @@ async function submit() {
             />
             <span>
               {{ t('publish.disclaimerText') }}
-              <RouterLink to="/rules" target="_blank" class="inline-link">
-                <span>{{ t('publish.disclaimerLink') }}</span>
-                <Icon name="external-link" :size="12" />
-              </RouterLink>
+              <span class="disclaimer-links">
+                <RouterLink to="/terms" target="_blank" rel="noopener noreferrer" class="inline-link">
+                  <span>{{ t('publish.disclaimerTermsLink') }}</span>
+                  <Icon name="external-link" :size="12" />
+                </RouterLink>
+                <span class="link-sep" aria-hidden="true">·</span>
+                <RouterLink to="/privacy" target="_blank" rel="noopener noreferrer" class="inline-link">
+                  <span>{{ t('publish.disclaimerPrivacyLink') }}</span>
+                  <Icon name="external-link" :size="12" />
+                </RouterLink>
+              </span>
             </span>
           </label>
         </div>
@@ -422,13 +429,24 @@ async function submit() {
   flex: none;
 }
 
+.disclaimer-links {
+  display: inline-flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px;
+  margin-left: 4px;
+}
+
 .inline-link {
   display: inline-flex;
   align-items: center;
   gap: 3px;
   color: var(--brand-text);
   font-weight: 600;
-  margin-left: 4px;
+}
+
+.link-sep {
+  color: var(--text-3);
 }
 
 .submit-row {
