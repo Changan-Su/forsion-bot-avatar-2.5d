@@ -909,3 +909,111 @@ describe('tag suggestions', () => {
     expect(await search('#Z', 1)).toEqual([{ tag: 'zzz', count: 1 }]);
   });
 });
+
+describe('public avatar search', () => {
+  async function ids(q: string, filters: Record<string, string> = {}) {
+    const res = await call(`/api/avatars?${new URLSearchParams({ q, ...filters })}`);
+    expect(res.status).toBe(200);
+    return (await json<AvatarListResponse>(res)).items.map((item) => item.id);
+  }
+
+  it('finds names and all kinds of tags once, excluding descriptions and partial exact tags', async () => {
+    const alice = await login('alice');
+    const avatar = await publish(alice, {
+      name: 'Autumn', description: 'secret', isOriginal: false, sourceTag: 'Yuru Camp',
+      characterTag: 'Rin', tags: ['camping', 'camp-fire', 'mountain'],
+    });
+    for (const q of ['tumn', 'mount', 'camp', 'rin', '#rin', '#"Yuru Camp"', 'autumn+#rin camp', '#rin #mountain']) {
+      expect(await ids(q)).toEqual([avatar.id]);
+    }
+    for (const q of ['secret', '#yuru', '#autumn', '#camp', 'autumn winter', '#', '+']) {
+      expect(await ids(q)).toEqual([]);
+    }
+  });
+
+  it('distinguishes absent searches from whitespace-only public queries without changing private lists', async () => {
+    const cookie = await login('alice');
+    const avatar = await publish(cookie);
+    for (const path of ['/api/avatars', '/api/avatars?q=', '/api/me/avatars?q=%20%20']) {
+      const page = await json<AvatarListResponse>(await call(path, { cookie }));
+      expect(page.items.map(({ id }) => id)).toEqual([avatar.id]);
+    }
+    for (const q of ['%20%20', '++', '%09%20%2B']) {
+      const page = await json<AvatarListResponse>(await call(`/api/avatars?q=${q}`));
+      expect(page).toEqual({ items: [], nextCursor: null });
+    }
+  });
+
+  it('distinguishes conjunctions from literal spaces, plus signs and hash signs', async () => {
+    const alice = await login('alice');
+    const spaced = await publish(alice, { name: 'A B #abc', tags: [] });
+    const plus = await publish(alice, { name: 'A+B', tags: [] });
+    const split = await publish(alice, { name: 'A', tags: ['b'] });
+    for (const q of ['a b', 'a+b', '++ a  # + b +']) {
+      expect((await ids(q)).sort()).toEqual([split.id, plus.id, spaced.id].sort());
+    }
+    for (const q of ['"a b"', '"a b', '"#abc"', '"#"']) expect(await ids(q)).toEqual([spaced.id]);
+    expect(await ids('#abc')).toEqual([]);
+    expect(await ids('"A+B"')).toEqual([plus.id]);
+    expect(await ids('a '.repeat(8) + 'missing')).toHaveLength(3);
+    expect(await ids('a'.padEnd(200, '+') + 'missing')).toHaveLength(3);
+    expect(await ids('a'.padEnd(190, '+') + 'missing')).toEqual([]);
+  });
+
+  it('treats LIKE metacharacters literally in names and tags', async () => {
+    const alice = await login('alice');
+    const name = await publish(alice, { name: '100%_\\' });
+    const tag = await publish(alice, { name: 'Plain', tags: ['a_b'] });
+    await publish(alice, { name: '10000', tags: ['axb'] });
+    expect(await ids('%')).toEqual([name.id]);
+    expect(await ids('\\')).toEqual([name.id]);
+    expect((await ids('_')).sort()).toEqual([tag.id, name.id].sort());
+    expect(await ids('#a_b')).toEqual([tag.id]);
+    expect(await ids('a_b')).toEqual([tag.id]);
+  });
+
+  it('intersects q, author and tag with visibility before paging in either order', async () => {
+    const alice = await login('alice');
+    const bob = await login('bob');
+    const fields = { name: 'Lake', tags: ['blue', 'blues', 'sky'] };
+    const a = await publish(alice, fields);
+    const b = await publish(alice, fields);
+    const c = await publish(alice, fields);
+    const now = Date.now();
+    await env.DB.batch([a, b, c].map(({ id }, i) =>
+      env.DB.prepare('UPDATE avatars SET created_at = ? WHERE id = ?').bind(now - 2 + i, id),
+    ));
+    await call(`/api/avatars/${a.id}/like`, { method: 'POST', cookie: bob });
+    await publish(bob, fields);
+    await publish(alice, { ...fields, tags: ['blue'] });
+    await publish(alice, { ...fields, tags: ['sky'] });
+    for (const status of ['hidden', 'removed']) {
+      const other = await publish(alice, fields);
+      await env.DB.prepare('UPDATE avatars SET status = ? WHERE id = ?').bind(status, other.id).run();
+    }
+    for (const sort of ['new', 'popular']) {
+      const params = new URLSearchParams({ q: 'lake+blue', tag: 'sky', author: 'ALICE', sort, limit: '2' });
+      const page = async () => json<AvatarListResponse>(await call(`/api/avatars?${params}`));
+      const first = await page();
+      expect(first.items).toHaveLength(2);
+      expect(first.nextCursor).toBeTruthy();
+      params.set('cursor', first.nextCursor!);
+      const last = await page();
+      expect(last.nextCursor).toBeNull();
+      expect([...first.items, ...last.items].map((item) => item.id)).toEqual(
+        sort === 'new' ? [c.id, b.id, a.id] : [a.id, c.id, b.id],
+      );
+    }
+  });
+
+  it('keeps the private list on literal name search', async () => {
+    const cookie = await login('alice');
+    const a = await publish(cookie, { name: 'A+B', tags: ['snow'] });
+    await publish(cookie, { name: 'A B', tags: ['snow'] });
+    const mine = async (q: string) =>
+      (await json<AvatarListResponse>(await call(`/api/me/avatars?q=${encodeURIComponent(q)}`, { cookie }))).items;
+    expect(await mine('A+B')).toMatchObject([{ id: a.id }]);
+    expect(await mine('snow')).toEqual([]);
+    expect(await mine('#snow')).toEqual([]);
+  });
+});

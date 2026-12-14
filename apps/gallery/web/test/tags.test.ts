@@ -5,6 +5,8 @@ import { createMemoryHistory, createRouter } from 'vue-router';
 import AvatarTags from '@/components/AvatarTags.vue';
 import HomeView from '@/views/HomeView.vue';
 import { api } from '@/lib/api';
+import { t } from '@/i18n';
+import { useHomeFilters } from '@/lib/home-filters';
 import { checkDraft, chooseOrigin, draftIdentity, tagDraft, tagsChanged } from '@/lib/avatar-tags';
 import { useTagSuggestions } from '@/lib/tag-suggestions';
 
@@ -157,7 +159,12 @@ describe('existing tag search', () => {
     await router.push({ path: '/', query: { tag: '#Rare Tag', q: 'abc' } });
     const html = await renderToString(createSSRApp(HomeView).use(router));
     expect(list).toHaveBeenCalledWith(expect.objectContaining({ tag: 'rare-tag', q: 'abc' }));
+    expect(html.match(/<input\b/g)).toHaveLength(1);
     expect(html).toContain('role="combobox"');
+    expect(html).toContain('search-prefix');
+    expect(html).toContain('clear-search');
+    expect(html).not.toContain('type="submit"');
+    expect(html).toContain(t('home.allTags'));
     expect(html).not.toContain('hash-prefix');
     expect(html).toContain('aria-pressed="true"');
     expect(html).toContain('#rare-tag');
@@ -189,15 +196,155 @@ describe('existing tag search', () => {
     expect(search.open.value).toBe(false);
     scope.stop();
   });
+});
 
-  it('only applies an existing selection in search-only mode, never partial text on blur', () => {
+describe('home search', () => {
+  async function home(url = '/') {
+    const router = createRouter({
+      history: createMemoryHistory(),
+      routes: [{ path: '/', component: HomeView }, { path: '/publish', component: HomeView }],
+    });
+    await router.push(url);
     const scope = effectScope();
-    const commit = vi.fn();
-    const search = scope.run(() => useTagSuggestions(ref('#cam'), { searchOnly: true }, commit))!;
+    const filters = scope.run(() => useHomeFilters(router))!;
+    const submit = vi.fn(filters.submitSearch);
+    const search = scope.run(() => useTagSuggestions(filters.searchInput, { avatarSearch: true }, vi.fn(), submit))!;
+    const press = (key: string, isComposing = false) =>
+      search.onKeydown({ key, isComposing, preventDefault: vi.fn() } as KeyboardEvent);
+    const type = async (value: string) => {
+      filters.searchInput.value = value;
+      search.open.value = true;
+      await nextTick();
+      await vi.advanceTimersByTimeAsync(210);
+    };
+    return { router, scope, filters, submit, search, press, type };
+  }
+
+  it('renders one empty field without a submit button or inactive all-tags chip', async () => {
+    vi.spyOn(api, 'listAvatars').mockResolvedValue({ items: [], nextCursor: null });
+    const { router, scope } = await home();
+    const html = await renderToString(createSSRApp(HomeView).use(router));
+    expect(html.match(/<input\b/g)).toHaveLength(1);
+    expect(html).toContain(t('home.searchPlaceholder'));
+    expect(html).not.toContain('type="submit"');
+    expect(html).not.toContain('clear-search');
+    expect(html).not.toContain(t('home.allTags'));
+    scope.stop();
+  });
+
+  it('submits the full draft on plain Enter even with suggestions, no match or a lookup failure', async () => {
+    vi.useFakeTimers();
+    vi.spyOn(api, 'listTags')
+      .mockResolvedValueOnce({ tags: [{ tag: 'camp', count: 2 }] })
+      .mockResolvedValueOnce({ tags: [] })
+      .mockRejectedValueOnce(new Error('offline'));
+    const { scope, type, press, submit, search, router } = await home();
+    for (const draft of ['a+#ca', 'none', 'offline']) {
+      await type(draft);
+      if (draft === 'a+#ca') expect(search.options.value).toHaveLength(1);
+      press('Enter');
+      await submit.mock.results.at(-1)!.value;
+      expect(router.currentRoute.value.query).toEqual({ q: draft });
+      expect(search.open.value).toBe(false);
+    }
+    scope.stop();
+  });
+
+  it('consumes only the selected term, replacing the chip by keyboard or click, and keeps hot tags', async () => {
+    vi.useFakeTimers();
+    const list = vi.spyOn(api, 'listTags').mockResolvedValue({ tags: [{ tag: 'camp', count: 2 }] });
+    const { scope, filters, type, press, submit, search, router } = await home('/?tag=old&author=alice&sort=popular');
+    filters.tags.value = [{ tag: 'snow', count: 8 }];
+    await type('"C++" + #ca');
+    expect(list).toHaveBeenCalledWith(12, 'ca');
+    press('ArrowDown');
+    press('Enter');
+    await submit.mock.results[0].value;
+    expect(router.currentRoute.value.query).toEqual({ q: '"C++"', tag: 'camp', author: 'alice', sort: 'popular' });
+    expect(filters.displayTags.value.map(({ tag }) => tag)).toEqual(['camp', 'snow']);
+    list.mockResolvedValue({ tags: filters.tags.value });
+    await type('"C++" #"sn"');
+    search.commit('snow');
+    await submit.mock.results[1].value;
+    expect(filters.searchInput.value).toBe('"C++"');
+    expect(filters.queryTag.value).toBe('snow');
+    expect(filters.displayTags.value).toEqual(filters.tags.value);
+    await filters.selectTag('snow');
+    expect(router.currentRoute.value.query).toEqual({ q: '"C++"', author: 'alice', sort: 'popular' });
+    await filters.selectTag('snow');
+    await filters.selectTag(undefined);
+    expect(filters.queryTag.value).toBe('');
+    await filters.submitSearch('');
+    expect(router.currentRoute.value.query).toEqual({ author: 'alice', sort: 'popular' });
+    scope.stop();
+  });
+
+  it('ignores clear clicks during IME composition and clears once composition ends', async () => {
+    const { scope, submit, search, filters, router } = await home('/?q=camp&tag=snow');
+    const field = { focus: vi.fn() };
+    search.composing.value = true;
+    search.clearSearch(field);
+    expect(field.focus).not.toHaveBeenCalled();
+    expect(submit).not.toHaveBeenCalled();
+    expect(filters.searchInput.value).toBe('camp');
+    expect(router.currentRoute.value.query).toEqual({ q: 'camp', tag: 'snow' });
+
+    search.composing.value = false;
+    search.clearSearch(field);
+    expect(submit).toHaveBeenCalledExactlyOnceWith('');
+    await submit.mock.results[0].value;
+    expect(filters.searchInput.value).toBe('');
+    expect(router.currentRoute.value.query).toEqual({ tag: 'snow' });
+    scope.stop();
+  });
+
+  it('does not submit during composition, on Escape or on blur', async () => {
+    vi.useFakeTimers();
+    vi.spyOn(api, 'listTags').mockResolvedValue({ tags: [{ tag: 'camp', count: 1 }] });
+    const { scope, type, press, submit, search, filters } = await home();
+    await type('#ca');
+    press('Enter', true);
+    search.composing.value = true;
+    press('Enter');
+    search.composing.value = false;
+    press('Escape');
+    expect(search.open.value).toBe(false);
+    await nextTick();
+    await type('#cam');
     search.commit();
-    expect(commit).not.toHaveBeenCalled();
-    search.commit('camp');
-    expect(commit).toHaveBeenCalledExactlyOnceWith('camp');
+    expect(search.open.value).toBe(false);
+    expect(filters.searchInput.value).toBe('#cam');
+    expect(submit).not.toHaveBeenCalled();
+    scope.stop();
+  });
+
+  it('round-trips legacy links and raw q through history, sorting and the API', async () => {
+    const { scope, router, filters } = await home('/?q=old+name&tag=%23Rare+Tag&author=alice&sort=popular');
+    expect(filters.searchInput.value).toBe('old name');
+    expect(filters.queryTag.value).toBe('rare-tag');
+    const draft = '  "#a b"+#tag "C++"  ';
+    await filters.submitSearch(draft);
+    const query = { q: draft, tag: 'rare-tag', author: 'alice', sort: 'popular' } as const;
+    expect(router.resolve(router.currentRoute.value.fullPath).query).toEqual(query);
+    const fetch = vi.fn(async (_url: string) => Response.json({ items: [], nextCursor: null }));
+    vi.stubGlobal('fetch', fetch);
+    await api.listAvatars(query);
+    expect(new URL(fetch.mock.calls[0][0], 'https://test.local').searchParams.get('q')).toBe(draft);
+    const go = async (delta: number) => {
+      await new Promise<void>((resolve) => {
+        const stop = router.afterEach(() => { stop(); resolve(); });
+        router.go(delta);
+      });
+      await nextTick();
+    };
+    await go(-1);
+    expect(filters.searchInput.value).toBe('old name');
+    await go(1);
+    expect(filters.searchInput.value).toBe(draft);
+    await filters.selectSort('new');
+    expect(router.currentRoute.value.query).toEqual({ q: draft, tag: 'rare-tag', author: 'alice' });
+    await filters.clearFilters();
+    expect(router.currentRoute.value.fullPath).toBe('/');
     scope.stop();
   });
 });

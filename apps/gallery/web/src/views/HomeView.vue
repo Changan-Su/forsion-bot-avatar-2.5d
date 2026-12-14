@@ -1,16 +1,13 @@
 <script setup lang="ts">
 import { Icon, SegmentedControl, UiButton, UiCard } from '@bot-avatar/ui';
 import { computed, onMounted, ref, watch } from 'vue';
-import { useRoute, useRouter } from 'vue-router';
+import { useRouter } from 'vue-router';
 import type { AvatarSummary, SortOrder } from '@shared/types';
-import { normalizeTag } from '@shared/validate';
+import { useHomeFilters } from '@/lib/home-filters';
 import TagSearch from '@/components/TagSearch.vue';
 import AvatarCard from '@/components/AvatarCard.vue';
 import { t } from '@/i18n';
 import { api } from '@/lib/api';
-
-const route = useRoute();
-const router = useRouter();
 
 const items = ref<AvatarSummary[]>([]);
 const nextCursor = ref<string | null>(null);
@@ -18,14 +15,10 @@ const loading = ref(true);
 const loadingMore = ref(false);
 const error = ref('');
 
-const tags = ref<{ tag: string; count: number }[]>([]);
-const searchInput = ref('');
-const tagSearch = ref('');
-
-const queryQ = computed(() => (typeof route.query.q === 'string' ? route.query.q.trim() : ''));
-const queryTag = computed(() => (typeof route.query.tag === 'string' ? normalizeTag(route.query.tag) : ''));
-const queryAuthor = computed(() => (typeof route.query.author === 'string' ? route.query.author.trim() : ''));
-const querySort = computed<SortOrder>(() => (route.query.sort === 'popular' ? 'popular' : 'new'));
+const {
+  tags, displayTags, searchInput, queryQ, queryTag, queryAuthor, querySort, hasActiveFilters,
+  updateQuery, submitSearch, selectTag, selectSort, clearFilters,
+} = useHomeFilters(useRouter());
 
 const sortOptions = computed<{ value: SortOrder; label: string }[]>(() => [
   { value: 'new', label: t('home.sortNew') },
@@ -39,58 +32,7 @@ const sortModel = computed<SortOrder>({
   },
 });
 
-const hasActiveFilters = computed(
-  () => Boolean(queryQ.value || queryTag.value || queryAuthor.value || querySort.value !== 'new'),
-);
-
-const displayTags = computed(() => {
-  const list = [...tags.value];
-  if (queryTag.value && !list.some((item) => item.tag === queryTag.value)) {
-    list.unshift({ tag: queryTag.value, count: 0 });
-  }
-  return list;
-});
-
 let loadSeq = 0;
-
-function updateQuery(patch: Record<string, string | undefined>) {
-  const next: Record<string, string> = {};
-  const merged: Record<string, string | undefined> = {
-    q: queryQ.value || undefined,
-    tag: queryTag.value || undefined,
-    author: queryAuthor.value || undefined,
-    sort: querySort.value !== 'new' ? querySort.value : undefined,
-    ...patch,
-  };
-  for (const [k, v] of Object.entries(merged)) {
-    if (v && v.trim()) next[k] = v.trim();
-  }
-  if (next.sort === 'new') delete next.sort;
-  router.push({ path: '/', query: next });
-}
-
-function submitSearch() {
-  updateQuery({ q: searchInput.value.trim() || undefined });
-}
-
-function selectTag(tag: string | undefined) {
-  updateQuery({ tag: queryTag.value === tag ? undefined : tag });
-}
-
-function applyTag(tag: string) {
-  tagSearch.value = '';
-  updateQuery({ tag });
-}
-
-function selectSort(sort: SortOrder) {
-  updateQuery({ sort: sort === 'new' ? undefined : sort });
-}
-
-function clearFilters() {
-  tagSearch.value = '';
-  searchInput.value = '';
-  router.push({ path: '/' });
-}
 
 async function loadAvatars() {
   const seq = ++loadSeq;
@@ -150,14 +92,7 @@ async function loadTags() {
   }
 }
 
-watch(
-  () => route.query,
-  () => {
-    searchInput.value = queryQ.value;
-    void loadAvatars();
-  },
-  { immediate: true },
-);
+watch([queryQ, queryTag, queryAuthor, querySort], loadAvatars, { immediate: true });
 
 onMounted(() => {
   void loadTags();
@@ -174,18 +109,13 @@ onMounted(() => {
     </section>
 
     <section class="controls">
-      <form class="search-form" @submit.prevent="submitSearch">
-        <input
-          v-model="searchInput"
-          type="search"
-          class="input search-input"
-          :placeholder="t('home.searchPlaceholder')"
-          :aria-label="t('home.searchPlaceholder')"
-        />
-        <UiButton type="submit" variant="secondary" icon="search">
-          {{ t('home.searchButton') }}
-        </UiButton>
-      </form>
+      <TagSearch
+        v-model="searchInput"
+        class="avatar-search"
+        avatar-search
+        :label="t('home.searchPlaceholder')"
+        @search="submitSearch"
+      />
 
       <SegmentedControl
         v-model="sortModel"
@@ -194,19 +124,12 @@ onMounted(() => {
       />
     </section>
 
-    <section class="filter-bar">
-      <div class="tag-strip">
-        <TagSearch
-          v-model="tagSearch"
-          class="tag-lookup"
-          :label="t('home.searchTags')"
-          search-only
-          @commit="applyTag"
-        />
+    <section v-if="displayTags.length || hasActiveFilters" class="filter-bar">
+      <div v-if="displayTags.length" class="tag-strip">
         <button
+          v-if="queryTag"
           type="button"
           class="tag-chip"
-          :class="{ active: !queryTag }"
           @click="selectTag(undefined)"
         >
           {{ t('home.allTags') }}
@@ -226,19 +149,19 @@ onMounted(() => {
         </button>
       </div>
 
-      <div v-if="queryAuthor || hasActiveFilters" class="active-bar">
+      <div v-if="hasActiveFilters" class="active-bar">
         <span v-if="queryAuthor" class="tag-chip active">
           <span>{{ t('home.filterByAuthor', { author: queryAuthor }) }}</span>
           <button
             type="button"
             class="chip-x"
-            aria-label="Clear author filter"
+            :aria-label="t('home.clearAuthor')"
             @click="updateQuery({ author: undefined })"
           >
             <Icon name="x" :size="12" />
           </button>
         </span>
-        <UiButton v-if="hasActiveFilters" variant="ghost" size="sm" @click="clearFilters">
+        <UiButton variant="ghost" size="sm" @click="clearFilters">
           {{ t('home.clearFilters') }}
         </UiButton>
       </div>
@@ -321,15 +244,9 @@ onMounted(() => {
   gap: 12px;
 }
 
-.search-form {
-  display: flex;
-  gap: 8px;
+.controls .avatar-search {
   flex: 1 1 320px;
   max-width: 480px;
-}
-
-.search-input {
-  min-width: 0;
 }
 
 .filter-bar {
@@ -337,14 +254,18 @@ onMounted(() => {
   gap: 10px;
 }
 
-.tag-strip .tag-lookup { flex: 0 1 200px; }
-.tag-lookup :deep(.input) { padding: 4px 10px; font-size: 13px; }
-
 .tag-strip {
   align-items: center;
   display: flex;
   flex-wrap: wrap;
   gap: 7px;
+}
+
+.tag-chip {
+  max-width: 100%;
+  height: auto;
+  min-height: 28px;
+  overflow-wrap: anywhere;
 }
 
 .tag-count {

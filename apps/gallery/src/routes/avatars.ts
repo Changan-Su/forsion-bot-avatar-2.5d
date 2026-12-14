@@ -5,6 +5,7 @@ import { playgroundOrigins } from '../env';
 import { fail } from '../errors';
 import { currentUser, decodeCursor, encodeCursor, intParam, readJson, requireActiveUser, requireUser } from '../http';
 import { enforcePublishQuota, enforceRateLimit } from '../rate-limit';
+import { parseSearch } from '../shared/search';
 import type {
   AvatarDetail,
   AvatarListResponse,
@@ -96,11 +97,10 @@ interface ListOptions {
 }
 
 /**
- * Keyset pagination over indexed columns, so each page scans about `limit` rows:
+ * Keyset pagination over indexed columns:
  * - sort=new: (created_at DESC, id DESC), served by idx_avatars_status_new / idx_avatars_author
  * - sort=popular: (like_count DESC, created_at DESC, id DESC), served by idx_avatars_status_popular
- * A tag filter starts from idx_avatar_tags_tag. A name search (q) has to look at every candidate
- * row's name; that is the one filter without an index, bounded by the published set.
+ * Exact tags can use idx_avatar_tags_tag. Substring searches may scan every candidate.
  */
 async function listAvatars(c: Context<AppEnv>, opts: ListOptions = {}): Promise<AvatarListResponse> {
   const sort = c.req.query('sort') === 'popular' ? 'popular' : 'new';
@@ -119,16 +119,38 @@ async function listAvatars(c: Context<AppEnv>, opts: ListOptions = {}): Promise<
     where.push('a.author_id = (SELECT id FROM users WHERE login = ? COLLATE NOCASE LIMIT 1)');
     binds.push(author);
   }
-  const tagRaw = c.req.query('tag');
-  if (tagRaw) {
-    const tag = normalizeTag(tagRaw);
+
+  function requireTag(tag: string) {
     where.push('a.id IN (SELECT avatar_id FROM avatar_tags WHERE tag = ?)');
     binds.push(tag);
   }
-  const q = c.req.query('q')?.trim().slice(0, Q_MAX);
-  if (q) {
-    where.push(`a.name LIKE ? ESCAPE '\\'`);
-    binds.push(likePattern(q));
+  const tagRaw = c.req.query('tag');
+  if (tagRaw) requireTag(normalizeTag(tagRaw));
+
+  const q = c.req.query('q');
+  if (opts.authorId !== undefined) {
+    // /me/avatars keeps its original literal name filter, ignoring blank input.
+    if (q?.trim()) {
+      where.push(`a.name LIKE ? ESCAPE '\\'`);
+      binds.push(likePattern(q.trim().slice(0, Q_MAX)));
+    }
+  } else if (q) {
+    const terms = parseSearch(q);
+    // An incomplete search such as "#" must not return the entire catalog.
+    if (!terms.length) where.push('0');
+    for (const { name, tag } of terms) {
+      if (name === null) {
+        requireTag(tag);
+      } else if (tag) {
+        where.push(`(a.name LIKE ? ESCAPE '\\' OR EXISTS (
+          SELECT 1 FROM avatar_tags t WHERE t.avatar_id = a.id AND t.tag LIKE ? ESCAPE '\\'
+        ))`);
+        binds.push(likePattern(name), likePattern(tag));
+      } else {
+        where.push(`a.name LIKE ? ESCAPE '\\'`);
+        binds.push(likePattern(name));
+      }
+    }
   }
 
   const cursor = sort === 'popular'

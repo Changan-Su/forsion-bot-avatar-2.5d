@@ -1,6 +1,6 @@
 <script setup lang="ts">
 import { Icon } from '@bot-avatar/ui';
-import { useId, watch } from 'vue';
+import { ref, useId, watch } from 'vue';
 import { t } from '@/i18n';
 import { useTagSuggestions, type SuggestionSettings } from '@/lib/tag-suggestions';
 
@@ -12,11 +12,16 @@ const props = defineProps<SuggestionSettings & {
   disabled?: boolean;
 }>();
 const input = defineModel<string>({ required: true });
-const emit = defineEmits<{ commit: [tag: string] }>();
+const emit = defineEmits<{ commit: [tag: string]; search: [query: string, tag?: string] }>();
+const field = ref<HTMLInputElement>();
 const listId = useId();
-const { options, active, open, composing, empty, commit, onKeydown } = useTagSuggestions(
-  input, props, (value) => emit('commit', value),
+const { options, active, open, composing, empty, caret, commit, clearSearch, onKeydown } = useTagSuggestions(
+  input, props, (value) => emit('commit', value), (query, tag) => emit('search', query, tag),
 );
+
+function trackCaret() {
+  if (props.avatarSearch) caret.value = field.value?.selectionStart ?? undefined;
+}
 
 watch(active, (index) => {
   if (index >= 0) document.getElementById(`${listId}-${index}`)?.scrollIntoView({ block: 'nearest' });
@@ -25,9 +30,12 @@ watch(active, (index) => {
 
 <template>
   <div class="tag-search">
-    <Icon v-if="hashPrefix" name="hash" class="hash-prefix" />
+    <Icon v-if="avatarSearch" name="search" class="search-prefix" :size="17" />
+    <Icon v-else-if="hashPrefix" name="hash" class="hash-prefix" />
     <input
+      ref="field"
       v-model="input"
+      :enterkeyhint="avatarSearch ? 'search' : undefined"
       class="input"
       role="combobox"
       autocomplete="off"
@@ -39,13 +47,25 @@ watch(active, (index) => {
       :placeholder="placeholder || label"
       :required="required"
       :disabled="disabled"
-      @focus="open = true"
-      @input="open = true"
+      @focus="trackCaret(); open = true"
+      @input="trackCaret(); open = true"
+      @click="trackCaret"
+      @keyup="trackCaret"
       @compositionstart="composing = true"
       @compositionend="composing = false"
       @keydown="onKeydown"
       @blur="commit()"
     />
+    <button
+      v-if="avatarSearch && input"
+      type="button"
+      class="clear-search"
+      :aria-label="t('home.clearSearch')"
+      @mousedown.prevent
+      @click="clearSearch(field)"
+    >
+      <Icon name="x" :size="16" />
+    </button>
     <div v-if="options.length" :id="listId" role="listbox" class="suggestions">
       <div
         v-for="({ tag, count }, index) in options"
@@ -60,7 +80,7 @@ watch(active, (index) => {
         <small>{{ t('home.tagCount', { count }) }}</small>
       </div>
     </div>
-    <div v-else-if="searchOnly && empty" class="suggestions no-match" role="status">
+    <div v-else-if="avatarSearch && empty" class="suggestions no-match" role="status">
       {{ t('home.noMatchingTags') }}
     </div>
   </div>
@@ -73,7 +93,7 @@ watch(active, (index) => {
   flex: 1;
 }
 
-.hash-prefix {
+.search-prefix, .hash-prefix {
   position: absolute;
   left: 12px;
   top: 50%;
@@ -83,6 +103,25 @@ watch(active, (index) => {
 }
 
 .hash-prefix + .input { padding-left: 34px; }
+.search-prefix + .input { padding-inline: 38px; }
+
+.clear-search {
+  position: absolute;
+  top: 50%;
+  right: 4px;
+  transform: translateY(-50%);
+  display: grid;
+  place-items: center;
+  width: 30px;
+  height: 30px;
+  padding: 0;
+  border: 0;
+  border-radius: var(--radius-sm);
+  color: var(--text-2);
+  background: transparent;
+  cursor: pointer;
+}
+.clear-search:hover { color: var(--text); background: var(--surface-2); }
 
 .suggestions {
   position: absolute;
