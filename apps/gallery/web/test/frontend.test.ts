@@ -3,6 +3,7 @@ import { createSSRApp } from 'vue';
 import { renderToString } from 'vue/server-renderer';
 import { createMemoryHistory, createRouter } from 'vue-router';
 import { DEFAULT_THEME_STORAGE_KEY, useTheme } from '@bot-avatar/ui/theme';
+import UserMenu from '@/components/UserMenu.vue';
 import { buildPlaygroundImportUrl, buildPlaygroundOrigins, normalizeOrigin } from '@/config';
 import { en } from '@/i18n/en';
 import { zh } from '@/i18n/zh';
@@ -259,6 +260,25 @@ describe('@bot-avatar/ui integration and moderation helpers', () => {
     };
     expect(isBanned.value).toBe(true);
     expect(banReason.value).toBe('Repeated policy violations');
+  });
+});
+
+describe('header account menu', () => {
+  it.each([false, true])('starts collapsed and gates moderation (isAdmin=%s)', async (isAdmin) => {
+    const app = createSSRApp(UserMenu, {
+      user: { login: 'alice', avatarUrl: null, isAdmin, banned: false, bannedAt: null, banReason: null },
+      signingOut: false,
+    });
+    app.use(createGalleryRouter(createMemoryHistory()));
+    const html = await renderToString(app);
+    const panelId = html.match(/aria-controls="([^"]+)"/)?.[1];
+
+    expect(html).toContain('aria-expanded="false"');
+    expect(panelId).toBeTruthy();
+    expect(html).toContain(`id="${panelId}"`);
+    expect(html).toContain('href="/me"');
+    expect(html.includes('href="/admin"')).toBe(isAdmin);
+    expect(html).toContain(t('site.signOut'));
   });
 });
 

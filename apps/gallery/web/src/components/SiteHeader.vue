@@ -1,18 +1,21 @@
 <script setup lang="ts">
-import { ref } from 'vue';
+import { onMounted, onUnmounted, ref, watch } from 'vue';
 import { useRoute, useRouter } from 'vue-router';
-import { Icon, LangSwitch, ThemeToggle, UiBadge, UiButton } from '@bot-avatar/ui';
+import { Icon, LangSwitch, ThemeToggle, UiButton } from '@bot-avatar/ui';
 import DevLoginModal from '@dev-login';
 import SiteLogo from '@/components/SiteLogo.vue';
+import UserMenu from '@/components/UserMenu.vue';
 import { PLAYGROUND_ORIGIN } from '@/config';
 import { t, toggleLocale } from '@/i18n';
-import { authLoaded, getLoginUrl, isAdmin, isBanned, signOut, user } from '@/stores/auth';
+import { authLoaded, getLoginUrl, signOut, user } from '@/stores/auth';
 
 const showDevAuth = Boolean(DevLoginModal) && __IS_DEV_SERVER__;
 
 const route = useRoute();
 const router = useRouter();
 const menuOpen = ref(false);
+const narrow = typeof window !== 'undefined' ? window.matchMedia('(max-width: 860px)') : null;
+const mobile = ref(narrow?.matches ?? false);
 const devModalOpen = ref(false);
 const signingOut = ref(false);
 
@@ -33,6 +36,15 @@ async function handleSignOut() {
 function closeMenu() {
   menuOpen.value = false;
 }
+
+function onBreakpointChange(event: MediaQueryListEvent) {
+  mobile.value = event.matches;
+  closeMenu();
+}
+
+onMounted(() => narrow?.addEventListener('change', onBreakpointChange));
+onUnmounted(() => narrow?.removeEventListener('change', onBreakpointChange));
+watch(() => route.fullPath, closeMenu);
 </script>
 
 <template>
@@ -47,12 +59,6 @@ function closeMenu() {
           </RouterLink>
           <RouterLink to="/publish" class="nav-link" :class="{ on: route.path === '/publish' }">
             {{ t('site.navPublish') }}
-          </RouterLink>
-          <RouterLink v-if="user" to="/me" class="nav-link" :class="{ on: route.path === '/me' }">
-            {{ t('site.navMe') }}
-          </RouterLink>
-          <RouterLink v-if="isAdmin" to="/admin" class="nav-link" :class="{ on: route.path === '/admin' }">
-            {{ t('site.navAdmin') }}
           </RouterLink>
           <a :href="PLAYGROUND_ORIGIN" target="_blank" rel="noopener noreferrer" class="nav-link nav-ext">
             <span>{{ t('site.navPlayground') }}</span>
@@ -73,32 +79,8 @@ function closeMenu() {
           :to-dark-label="t('site.themeDark')"
         />
 
-        <div v-if="authLoaded" class="auth-area desktop-auth">
-          <template v-if="user">
-            <RouterLink to="/me" class="user-pill">
-              <img
-                v-if="user.avatarUrl"
-                :src="user.avatarUrl"
-                :alt="user.login"
-                class="user-avatar"
-                width="22"
-                height="22"
-              />
-              <span v-else class="user-avatar placeholder" aria-hidden="true">
-                {{ user.login.slice(0, 1).toUpperCase() }}
-              </span>
-              <span class="user-login">{{ user.login }}</span>
-              <UiBadge v-if="isBanned" tone="danger">{{ t('common.banned') }}</UiBadge>
-            </RouterLink>
-            <UiButton
-              size="sm"
-              variant="secondary"
-              :disabled="signingOut"
-              @click="handleSignOut"
-            >
-              {{ t('site.signOut') }}
-            </UiButton>
-          </template>
+        <div v-if="authLoaded && !mobile" class="auth-area">
+          <UserMenu v-if="user" :user="user" :signing-out="signingOut" @sign-out="handleSignOut" />
           <template v-else>
             <UiButton
               v-if="showDevAuth"
@@ -135,28 +117,18 @@ function closeMenu() {
         <RouterLink to="/publish" class="drawer-link" :class="{ on: route.path === '/publish' }" @click="closeMenu">
           {{ t('site.navPublish') }}
         </RouterLink>
-        <RouterLink v-if="user" to="/me" class="drawer-link" :class="{ on: route.path === '/me' }" @click="closeMenu">
-          {{ t('site.navMe') }}
-        </RouterLink>
-        <RouterLink v-if="isAdmin" to="/admin" class="drawer-link" :class="{ on: route.path === '/admin' }" @click="closeMenu">
-          {{ t('site.navAdmin') }}
-        </RouterLink>
         <a :href="PLAYGROUND_ORIGIN" target="_blank" rel="noopener noreferrer" class="drawer-link nav-ext" @click="closeMenu">
           <span>{{ t('site.navPlayground') }}</span>
           <Icon name="external-link" :size="14" />
         </a>
         <div class="drawer-sep" />
-        <template v-if="user">
-          <div class="drawer-user">
-            <img v-if="user.avatarUrl" :src="user.avatarUrl" :alt="user.login" class="user-avatar" width="24" height="24" />
-            <span v-else class="user-avatar placeholder">{{ user.login.slice(0, 1).toUpperCase() }}</span>
-            <span>@{{ user.login }}</span>
-            <UiBadge v-if="isBanned" tone="danger">{{ t('common.banned') }}</UiBadge>
-          </div>
-          <UiButton variant="secondary" block :disabled="signingOut" @click="handleSignOut">
-            {{ t('site.signOut') }}
-          </UiButton>
-        </template>
+        <UserMenu
+          v-if="user"
+          :user="user"
+          :signing-out="signingOut"
+          @navigate="closeMenu"
+          @sign-out="handleSignOut"
+        />
         <template v-else>
           <UiButton :href="getLoginUrl()" variant="primary" icon="github" block @click="closeMenu">
             {{ t('site.signIn') }}
@@ -203,7 +175,7 @@ function closeMenu() {
   display: flex;
   align-items: center;
   gap: 28px;
-  min-width: 0;
+  flex: none;
 }
 
 .nav {
@@ -238,61 +210,24 @@ function closeMenu() {
 }
 
 .tools {
+  min-width: 0;
   margin-left: auto;
   display: flex;
   align-items: center;
   gap: 4px;
 }
 
+.tools > button {
+  flex: none;
+  white-space: nowrap;
+}
+
 .auth-area {
+  min-width: 0;
   display: flex;
   align-items: center;
   gap: 8px;
   margin-left: 6px;
-}
-
-.user-pill {
-  display: inline-flex;
-  align-items: center;
-  gap: 7px;
-  height: 30px;
-  padding: 0 10px 0 4px;
-  border-radius: 999px;
-  border: 1px solid var(--border);
-  background: var(--surface);
-  font-size: 13px;
-  font-weight: 550;
-  color: var(--text);
-  transition: border-color 0.15s, background-color 0.15s;
-}
-
-.user-pill:hover {
-  border-color: var(--border-strong);
-  background: var(--surface-2);
-}
-
-.user-avatar {
-  width: 22px;
-  height: 22px;
-  border-radius: 50%;
-  object-fit: cover;
-  flex: none;
-}
-
-.user-avatar.placeholder {
-  display: grid;
-  place-items: center;
-  background: var(--brand-soft);
-  color: var(--brand-text);
-  font-size: 11px;
-  font-weight: 700;
-}
-
-.user-login {
-  max-width: 120px;
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
 }
 
 .icon-btn {
@@ -319,6 +254,8 @@ function closeMenu() {
 
 .mobile-drawer {
   display: none;
+  max-height: calc(100dvh - var(--header-h));
+  overflow-y: auto;
   border-top: 1px solid var(--border);
   background: var(--surface);
   padding: 14px 0 18px;
@@ -351,22 +288,15 @@ function closeMenu() {
   margin: 4px 0;
 }
 
-.drawer-user {
-  display: flex;
-  align-items: center;
-  gap: 8px;
-  padding: 6px 4px;
-  font-weight: 600;
-  font-size: 14px;
-}
-
-@media (max-width: 860px) {
+@media (max-width: 960px) {
   .inner,
   .left {
     gap: 14px;
   }
-  .desktop-nav,
-  .desktop-auth {
+}
+
+@media (max-width: 860px) {
+  .desktop-nav {
     display: none;
   }
   .mobile-menu-btn {
