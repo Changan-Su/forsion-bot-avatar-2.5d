@@ -1,6 +1,6 @@
 // Validation rules shared by the Worker (enforced) and the front end (early feedback).
 // Pure TypeScript, no Worker or DOM APIs beyond atob/TextEncoder, so both sides can import it.
-import type { AvatarPack, ReportReason } from './types';
+import type { AvatarOrigin, AvatarPack, ReportReason } from './types';
 
 /**
  * Largest pack accepted, in bytes of its JSON. The largest sample so far (Nadeshiko, in the
@@ -66,10 +66,19 @@ export function checkDescription(input: unknown): Checked<string> {
 
 /** Normalizes one tag: NFKC, trimmed, lower case, inner whitespace turned into "-". */
 export const normalizeTag = (input: string): string =>
-  input.normalize('NFKC').trim().toLowerCase().replace(/\s+/g, '-');
+  input.normalize('NFKC').trim().replace(/^#/, '').trimStart().toLowerCase().replace(/\s+/g, '-');
 
-// Letters and digits of any script, plus - _ . (so "re:zero" style tags become "re-zero" on input).
+// Letters, digits and combining marks of any script, plus - _ .
 const TAG_CHARS = /^[\p{L}\p{N}\p{M}_.-]+$/u;
+
+export function checkTag(input: unknown): Checked<string> {
+  if (typeof input !== 'string') return bad('tag must be a string');
+  const tag = normalizeTag(input);
+  if (!tag) return bad('tag is required');
+  if (charLength(tag) > TAG_MAX) return bad(`each tag must be at most ${TAG_MAX} characters`);
+  if (!TAG_CHARS.test(tag)) return bad(`tag "${tag}" may only contain letters, digits, "-", "_" and "."`);
+  return ok(tag);
+}
 
 export function checkTags(input: unknown): Checked<string[]> {
   if (input === undefined || input === null) return ok([]);
@@ -77,14 +86,55 @@ export function checkTags(input: unknown): Checked<string[]> {
   const out: string[] = [];
   for (const raw of input) {
     if (typeof raw !== 'string') return bad('tags must be an array of strings');
-    const tag = normalizeTag(raw);
-    if (!tag) continue;
-    if (charLength(tag) > TAG_MAX) return bad(`each tag must be at most ${TAG_MAX} characters`);
-    if (!TAG_CHARS.test(tag)) return bad(`tag "${tag}" may only contain letters, digits, "-", "_" and "."`);
-    if (!out.includes(tag)) out.push(tag);
+    if (!raw.trim()) continue;
+    const tag = checkTag(raw);
+    if (!tag.ok) return tag;
+    if (!out.includes(tag.value)) out.push(tag.value);
   }
   if (out.length > TAGS_MAX) return bad(`at most ${TAGS_MAX} tags`);
   return ok(out);
+}
+
+/** Ordered, unique identity tags. Legacy rows have no inferred identity. */
+export function identityTags(origin: AvatarOrigin): string[] {
+  if (origin.isOriginal === null) return [];
+  if (origin.isOriginal) return ['original'];
+  return [...new Set([origin.sourceTag, origin.characterTag].filter((v): v is string => !!v))];
+}
+
+type DeclaredOrigin =
+  | { isOriginal: true; sourceTag: null; characterTag: null }
+  | { isOriginal: false; sourceTag: string; characterTag: string };
+
+export type CheckedAvatarTags = DeclaredOrigin & { tags: string[] };
+
+/** Accept either additional tags or a full tag list, and always include the identity. */
+export function checkAvatarTags(input: {
+  isOriginal?: unknown;
+  sourceTag?: unknown;
+  characterTag?: unknown;
+  tags?: unknown;
+}): Checked<CheckedAvatarTags> {
+  if (typeof input.isOriginal !== 'boolean') return bad('isOriginal must be a boolean');
+  const extra = checkTags(input.tags);
+  if (!extra.ok) return extra;
+
+  let origin: DeclaredOrigin;
+  if (input.isOriginal) {
+    origin = { isOriginal: true, sourceTag: null, characterTag: null };
+  } else {
+    const source = checkTag(input.sourceTag);
+    const character = checkTag(input.characterTag);
+    if (!source.ok) return bad(`sourceTag: ${source.message}`);
+    if (!character.ok) return bad(`characterTag: ${character.message}`);
+    if ([source.value, character.value, ...extra.value].includes('original')) {
+      return bad('only original characters may use #original');
+    }
+    origin = { isOriginal: false, sourceTag: source.value, characterTag: character.value };
+  }
+  const tags = [...new Set([...identityTags(origin), ...extra.value])];
+  if (tags.length > TAGS_MAX) return bad(`at most ${TAGS_MAX} tags including identity tags`);
+  return ok({ ...origin, tags });
 }
 
 export function checkReport(input: unknown): Checked<{ reason: ReportReason; detail: string }> {

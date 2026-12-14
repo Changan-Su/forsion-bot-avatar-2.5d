@@ -3,6 +3,8 @@ import { Icon, SegmentedControl, UiButton, UiCard } from '@bot-avatar/ui';
 import { computed, onMounted, ref, watch } from 'vue';
 import { useRoute, useRouter } from 'vue-router';
 import type { AvatarSummary, SortOrder } from '@shared/types';
+import { normalizeTag } from '@shared/validate';
+import TagSearch from '@/components/TagSearch.vue';
 import AvatarCard from '@/components/AvatarCard.vue';
 import { t } from '@/i18n';
 import { api } from '@/lib/api';
@@ -18,9 +20,10 @@ const error = ref('');
 
 const tags = ref<{ tag: string; count: number }[]>([]);
 const searchInput = ref('');
+const tagSearch = ref('');
 
 const queryQ = computed(() => (typeof route.query.q === 'string' ? route.query.q.trim() : ''));
-const queryTag = computed(() => (typeof route.query.tag === 'string' ? route.query.tag.trim() : ''));
+const queryTag = computed(() => (typeof route.query.tag === 'string' ? normalizeTag(route.query.tag) : ''));
 const queryAuthor = computed(() => (typeof route.query.author === 'string' ? route.query.author.trim() : ''));
 const querySort = computed<SortOrder>(() => (route.query.sort === 'popular' ? 'popular' : 'new'));
 
@@ -74,11 +77,17 @@ function selectTag(tag: string | undefined) {
   updateQuery({ tag: queryTag.value === tag ? undefined : tag });
 }
 
+function applyTag(tag: string) {
+  tagSearch.value = '';
+  updateQuery({ tag });
+}
+
 function selectSort(sort: SortOrder) {
   updateQuery({ sort: sort === 'new' ? undefined : sort });
 }
 
 function clearFilters() {
+  tagSearch.value = '';
   searchInput.value = '';
   router.push({ path: '/' });
 }
@@ -188,8 +197,15 @@ onMounted(() => {
       />
     </section>
 
-    <section v-if="displayTags.length || queryAuthor || hasActiveFilters" class="filter-bar">
-      <div v-if="displayTags.length" class="tag-strip">
+    <section class="filter-bar">
+      <div class="tag-strip">
+        <TagSearch
+          v-model="tagSearch"
+          class="tag-lookup"
+          :label="t('home.searchTags')"
+          search-only
+          @commit="applyTag"
+        />
         <button
           type="button"
           class="tag-chip"
@@ -204,10 +220,12 @@ onMounted(() => {
           type="button"
           class="tag-chip"
           :class="{ active: queryTag === item.tag }"
+          :aria-pressed="queryTag === item.tag"
           @click="selectTag(item.tag)"
         >
           <span>#{{ item.tag }}</span>
           <span v-if="item.count > 0" class="tag-count">{{ item.count }}</span>
+          <Icon v-if="queryTag === item.tag" name="x" :size="12" />
         </button>
       </div>
 
@@ -332,7 +350,11 @@ onMounted(() => {
   gap: 10px;
 }
 
+.tag-strip .tag-lookup { flex: 0 1 200px; }
+.tag-lookup :deep(.input) { padding: 4px 10px; font-size: 13px; }
+
 .tag-strip {
+  align-items: center;
   display: flex;
   flex-wrap: wrap;
   gap: 7px;

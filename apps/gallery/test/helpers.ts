@@ -76,7 +76,7 @@ export async function login(name: string, githubId?: number): Promise<string> {
 export async function publish(cookie: string, overrides: Record<string, unknown> = {}): Promise<AvatarDetail> {
   const res = await call('/api/avatars', {
     cookie,
-    body: { name: 'Nadeshiko', description: 'test', tags: ['yuru-camp'], pack: smallPack(), agreeDisclaimer: true, ...overrides },
+    body: { name: 'Nadeshiko', description: 'test', isOriginal: true, tags: ['yuru-camp'], pack: smallPack(), agreeDisclaimer: true, ...overrides },
   });
   if (res.status !== 201) throw new Error(`publish failed: ${res.status} ${await res.text()}`);
   return json<AvatarDetail>(res);

@@ -1,5 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import {
+  checkAvatarTags,
+  checkTag,
   checkName,
   checkPack,
   checkTags,
@@ -154,5 +156,59 @@ describe('metadata', () => {
     expect(checkName('抚'.repeat(40)).ok).toBe(true);
     expect(checkName('抚'.repeat(41)).ok).toBe(false);
     expect(checkName('   ').ok).toBe(false);
+  });
+});
+
+describe('avatar origin and tags', () => {
+  const extras = Array.from({ length: 8 }, (_, i) => `t${i}`);
+  const fan = { isOriginal: false, sourceTag: ' #Yuru Camp ', characterTag: '#Nadeshiko' };
+
+  it('normalizes a leading hash and limits the normalized tag by Unicode code points', () => {
+    expect(checkTags(['#Original', ' ＃ＯＲＩＧＩＮＡＬ ', '#Yuru-Camp'])).toEqual({
+      ok: true, value: ['original', 'yuru-camp'],
+    });
+    expect(checkTag('#' + '𠮷'.repeat(24)).ok).toBe(true);
+    for (const raw of ['𠮷'.repeat(25), 'a#b', '##tag', '#', 'a:b', 1, null]) {
+      expect(checkTag(raw).ok).toBe(false);
+      expect(checkTags([raw]).ok).toBe(false);
+    }
+    expect(checkTag('  ').ok).toBe(false);
+  });
+
+  it('requires a boolean even with an original tag', () => {
+    for (const isOriginal of [undefined, null, 0, 1, 'false']) {
+      expect(checkAvatarTags({ isOriginal, tags: ['original'] }).ok).toBe(false);
+    }
+  });
+
+  it('reserves one slot for original and clears any source and character', () => {
+    const original = { ...fan, isOriginal: true };
+    const seven = extras.slice(0, 7);
+    expect(checkAvatarTags({ ...original, tags: [...seven, '#Original'] })).toEqual({
+      ok: true, value: { isOriginal: true, sourceTag: null, characterTag: null, tags: ['original', ...seven] },
+    });
+    expect(checkAvatarTags({ ...original, tags: extras }).ok).toBe(false);
+  });
+
+  it('validates both fan tags and reserves original in every position', () => {
+    for (const field of ['sourceTag', 'characterTag']) {
+      for (const value of [null, undefined, ' ', 'a#b', '#ORIGINAL', 'x'.repeat(25)]) {
+        expect(checkAvatarTags({ ...fan, [field]: value }).ok).toBe(false);
+      }
+    }
+    expect(checkAvatarTags({ ...fan, tags: ['#Original'] }).ok).toBe(false);
+  });
+
+  it('counts distinct identity and additional tags together, including namesake works', () => {
+    const six = extras.slice(0, 6);
+    expect(checkAvatarTags({ ...fan, tags: [...six, 'Yuru-Camp', 'nadeshiko'] })).toEqual({
+      ok: true, value: {
+        isOriginal: false, sourceTag: 'yuru-camp', characterTag: 'nadeshiko', tags: ['yuru-camp', 'nadeshiko', ...six],
+      },
+    });
+    expect(checkAvatarTags({ ...fan, tags: extras.slice(1) }).ok).toBe(false);
+    expect(checkAvatarTags({ ...fan, characterTag: 'yuru-camp', tags: extras.slice(1) })).toMatchObject({
+      ok: true, value: { tags: ['yuru-camp', ...extras.slice(1)] },
+    });
   });
 });

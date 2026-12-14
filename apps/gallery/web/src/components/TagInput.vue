@@ -1,70 +1,53 @@
 <script setup lang="ts">
 import { Icon, UiButton } from '@bot-avatar/ui';
-import { ref } from 'vue';
-import { TAGS_MAX, checkTags, normalizeTag } from '@shared/validate';
+import { computed } from 'vue';
+import { TAGS_MAX, TAG_MAX, checkTag, checkTags } from '@shared/validate';
 import { t } from '@/i18n';
+import { splitTags } from '@/lib/avatar-tags';
+import TagSearch from './TagSearch.vue';
 
-const props = defineProps<{
-  modelValue: string[];
-}>();
+const props = defineProps<{ identity: string[] }>();
+const tags = defineModel<string[]>({ required: true });
+const input = defineModel<string>('pending', { required: true });
+const selected = computed(() => [...new Set([...props.identity, ...tags.value])]);
+const full = computed(() => selected.value.length >= TAGS_MAX);
+const error = computed(() => validateInput(input.value).error);
 
-const emit = defineEmits<{
-  'update:modelValue': [tags: string[]];
-}>();
-
-const input = ref('');
-const error = ref('');
-
-function addCurrent() {
-  const parts = input.value
-    .split(/[,，\n]+/)
-    .map((s) => s.trim())
-    .filter(Boolean);
-  if (!parts.length) return;
-
-  const candidate = [...props.modelValue];
-  for (const raw of parts) {
-    const normalized = normalizeTag(raw);
-    if (!normalized) continue;
-    if (!candidate.includes(normalized)) candidate.push(normalized);
+function validateInput(text: string) {
+  const parts = splitTags(text);
+  if (parts.some((part) => !checkTag(part).ok)) {
+    return { error: t('publish.invalidTag', { max: TAG_MAX }) };
   }
+  const checked = checkTags([...selected.value, ...parts]);
+  if (!checked.ok) return { error: t('publish.tooManyTags', { max: TAGS_MAX }) };
+  if (checked.value.includes('original') && !props.identity.includes('original')) {
+    return { error: t('publish.reservedTag') };
+  }
+  return { tags: checked.value.filter((tag) => !props.identity.includes(tag)) };
+}
 
-  const checked = checkTags(candidate);
-  if (!checked.ok) {
-    error.value = checked.message;
+function addCurrent(text: string) {
+  if (!text) return;
+  const result = validateInput(text);
+  if (!result.tags) {
+    input.value = text;
     return;
   }
-  error.value = '';
+  tags.value = result.tags;
   input.value = '';
-  emit('update:modelValue', checked.value);
-}
-
-function removeTag(tag: string) {
-  error.value = '';
-  emit(
-    'update:modelValue',
-    props.modelValue.filter((item) => item !== tag),
-  );
-}
-
-function onKeydown(e: KeyboardEvent) {
-  if (e.key === 'Enter' || e.key === ',') {
-    e.preventDefault();
-    addCurrent();
-  }
 }
 </script>
 
 <template>
   <div class="tag-input">
-    <div v-if="modelValue.length" class="chips">
-      <span v-for="tag in modelValue" :key="tag" class="tag-chip active">
+    <div v-if="tags.length" class="chips">
+      <span v-for="tag in tags" :key="tag" class="tag-chip active">
         <span>#{{ tag }}</span>
         <button
           type="button"
           class="remove-btn"
-          :aria-label="`Remove ${tag}`"
-          @click="removeTag(tag)"
+          :aria-label="t('publish.removeTag', { tag })"
+          @click="tags = tags.filter((item) => item !== tag)"
         >
           <Icon name="x" :size="12" />
         </button>
@@ -72,19 +55,20 @@ function onKeydown(e: KeyboardEvent) {
     </div>
 
     <div class="entry">
-      <input
+      <TagSearch
         v-model="input"
-        type="text"
-        class="input"
-        :disabled="modelValue.length >= TAGS_MAX"
+        multiple
+        :label="t('publish.tagsLabel')"
+        :exclude="[...selected, 'original']"
+        :disabled="full && !input"
         :placeholder="t('publish.tagsPlaceholder')"
-        @keydown="onKeydown"
-        @blur="addCurrent"
+        @commit="addCurrent"
       />
       <UiButton
         variant="secondary"
-        :disabled="!input.trim() || modelValue.length >= TAGS_MAX"
-        @click="addCurrent"
+        :disabled="!input.trim() || !!error"
+        @mousedown.prevent
+        @click="addCurrent(input)"
       >
         {{ t('publish.tagsAdd') }}
       </UiButton>
@@ -92,7 +76,7 @@ function onKeydown(e: KeyboardEvent) {
 
     <p v-if="error" class="err" role="alert">{{ error }}</p>
     <p class="hint">
-      {{ t('publish.tagsHint', { max: TAGS_MAX }) }} ({{ modelValue.length }} / {{ TAGS_MAX }})
+      {{ t('publish.tagsHint', { max: TAGS_MAX, length: TAG_MAX }) }} ({{ selected.length }} / {{ TAGS_MAX }})
     </p>
   </div>
 </template>
@@ -107,6 +91,13 @@ function onKeydown(e: KeyboardEvent) {
   display: flex;
   flex-wrap: wrap;
   gap: 6px;
+}
+
+.tag-chip {
+  max-width: 100%;
+  height: auto;
+  min-height: 28px;
+  overflow-wrap: anywhere;
 }
 
 .remove-btn {

@@ -24,7 +24,7 @@ apps/gallery/
 │       ├── types.ts       API 请求/响应类型（前后端共用）
 │       └── validate.ts    pack、rig/meta 复杂度与元数据校验规则（前后端共用）
 ├── web/                   Vue 3 + Vite SPA 前端（复用 @bot-avatar/ui 与 @bot-avatar/core）
-├── migrations/            D1 迁移（0001_init.sql、0002_hardening.sql）
+├── migrations/            D1 迁移（0001_init.sql、0002_security_hardening.sql、0003_avatar_origin_tags.sql）
 ├── dist/                  前端构建产物（由 pnpm build 生成，已 git-ignore）
 └── test/                  Vitest（workerd + 真实 D1 + SPA + 前端单测）
 ```
@@ -169,13 +169,23 @@ OAuth 的 `state` 也放在一个签名的短期 cookie 里（`gallery_oauth_sta
 - `rig`（≤ 32 KB）与 `meta`（≤ 16 KB）均校验结构深度（≤ 8）与节点总数（≤ 512），防止填充垃圾 JSON。
 - `layers` 只允许 `face`、`back`、`hair`、`eyes`、`flat` 这几个键。每个值必须是 `data:image/(webp|png|jpeg);base64,` 开头的字符串，并且文件头要与声明的类型一致；`face` 以外的值可以是 `null`。外链 URL、SVG、`javascript:` 等一律拒绝。
 - 只保留已知字段（例如 Maker 的 `debug` 字段会被丢掉）。
-- 名称不超过 40 个字符，描述不超过 500 个字符。标签最多 8 个，每个不超过 24 个字符，并做规范化：NFKC、去空白、转小写、内部空白变成 `-`、去重。
+- 名称不超过 40 个字符，描述不超过 500 个字符。
+
+### 角色归属与标签
+
+发布时必须显式选择角色归属。列表和详情均返回 `isOriginal`、`sourceTag`、`characterTag` 和完整的 `tags`。身份标签排在最前，其他标签按字母排序。身份字段和 `avatar_tags` 在同一批 D1 操作中更新。
+
+- 原创角色传 `isOriginal: true`。系统清空出处和角色名字段并添加 `original`，还能添加 7 个标签。
+- 非原创角色传 `isOriginal: false`，并填写作品出处 `sourceTag` 和角色名 `characterTag`，例如 `yuru-camp` 和 `nadeshiko`。两者可以同名，所有标签均禁止使用 `original`。
+- 每个标签最多 24 个 Unicode 码点。先做 NFKC 规范化，去除首尾空白和可选的前导 `#`，转为小写并把内部空白替换成 `-`。允许文字、数字、组合标记及 `- _ .`。身份和附加标签合计最多 8 个，重复项只计一次。
+- 编辑时省略 `tags` 会保留附加标签，传空数组可清空附加标签。服务端会根据合并后的归属重新生成身份标签。迁移前的作品归属字段为 `null`，首次编辑须补齐。编辑页仅在旧标签含 `original` 时预填原创。
+- 发布和编辑可用方向键和回车选择已有标签，也可直接输入新标签。首页显示热门前 24 个标签，可搜索其他标签并点击筛选，再次点击激活标签即可取消。
 
 ### 数据与成本
 
 全部数据存在 D1，不使用 R2：pack 只有几百 KB，可以直接放进一行。D1 按**扫描的行数**计费，所以：
 
-- 列表、搜索、标签、作者、举报等查询都有索引同时覆盖过滤和排序，用 keyset 游标分页，每页只扫描大约 `limit` 行。按名称搜索（`q`，`LIKE`）是唯一没有索引的过滤条件。
+- 作品列表使用 keyset 游标分页，精确标签筛选使用 `avatar_tags` 的索引。名称和标签子串搜索使用 `LIKE`，可能扫描全部候选行。标签聚合响应可缓存 60 秒。
 - 列表接口只读元数据列，**不读** `pack` 和 `thumb`。缩略图走单独的 `GET /api/avatars/:id/thumb`，采用短 `public, max-age=300` 配合 `ETag` 协商缓存；编辑或状态变更都会推进 `updated_at` 轮换 ETag，下架后对公众返回 404 + `no-store`。
 - `like_count` 是冗余计数，每次点赞或取消点赞时，在同一事务里从 `likes` 表重新计算。
 
@@ -207,11 +217,11 @@ OAuth 的 `state` 也放在一个签名的短期 cookie 里（`gallery_oauth_sta
 | `GET /api/avatars/:id` | — | 详情，含 `likedByMe`、`isMine`、`packUrl`。非公开条目只有作者和管理员能看 |
 | `GET /api/avatars/:id/thumb` | — | 缩略图（`flat` 或 `face`），`max-age=300` + `ETag` |
 | `GET /api/avatars/:id/pack` | — | pack JSON。对 `PLAYGROUND_ORIGINS` 里的源返回 CORS 头。`hidden`/`removed` 时对公众返回 410 |
-| `POST /api/avatars` | 未封禁用户 | `{ name, description?, tags?, pack, agreeDisclaimer: true }`，返回 201 和详情 |
-| `PATCH /api/avatars/:id` | 未封禁作者 | 修改 `name`、`description`、`tags`、`pack` 中的任意几项，递增 `content_version`。`hidden`/`removed` 不可编辑 |
+| `POST /api/avatars` | 未封禁用户 | `{ name, description?, isOriginal, sourceTag?, characterTag?, tags?, pack, agreeDisclaimer: true }`，返回 201 和详情 |
+| `PATCH /api/avatars/:id` | 未封禁作者 | 可局部修改名称、简介、归属、标签和角色包，递增 `content_version`。`hidden`/`removed` 不可编辑 |
 | `DELETE /api/avatars/:id` | 未封禁作者或管理员 | 删除作品、点赞与标签（保留举报审计记录）。作者不可删除被审核或有举报记录的作品 |
 | `POST /api/avatars/:id/like` / `DELETE …/like` | 未封禁用户 | 幂等，返回 `{ liked, likeCount }` |
-| `GET /api/tags?limit` | — | 公开角色中的热门标签及数量 |
+| `GET /api/tags?q&limit` | — | 仅统计公开作品。按规范化的 `q` 搜索子串，优先前缀匹配，再按作品数降序、标签升序。空查询返回热榜，默认 30 项，上限 100 |
 | `POST /api/avatars/:id/report` | 未封禁用户 | `{ reason: copyright\|inappropriate\|other, detail? }`，每个作品版本每人限举报一次（且同时最多一条 `open` 举报） |
 | `GET /api/admin/reports?status=open\|resolved\|dismissed\|all&cursor` | 管理员 | 举报列表（含作者与举报人封禁状态、作品删除标记），默认只看 `open` |
 | `POST /api/admin/avatars/:id/status` | 管理员 | `{ action: hide\|remove\|restore }`，同步推进 `updated_at` 刷新 ETag |
@@ -224,6 +234,10 @@ OAuth 的 `state` 也放在一个签名的短期 cookie 里（`gallery_oauth_sta
 ## English
 
 The community gallery for [bot-avatar](https://github.com/Jaciezyt/bot-avatar) characters, living under `apps/gallery/` in the monorepo. Avatar packs made in the Maker can be published here; others browse them, like them, and import them into the Playground in one click. A single Cloudflare Worker (Hono + D1) serves the `/api` backend and the Vue 3 SPA (`apps/gallery/web`, built on `@bot-avatar/ui` and `@bot-avatar/core`) from the same origin.
+
+**Character origin and tags**
+
+Publishing and the first edit of a legacy avatar require an explicit origin. Set `isOriginal` to true for an automatic `#original` tag. For fan works, set it to false and supply both `sourceTag` and `characterTag`. All tags participate in search, including origin tags, which appear first on cards and in details. The limit is eight distinct tags of up to 24 Unicode code points each. Use `GET /api/tags?q=camp&limit=12` to search published tags beyond the top 24. Prefix matches rank first, followed by popularity and tag name.
 
 **Local development (from repo root):**
 

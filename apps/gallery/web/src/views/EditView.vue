@@ -8,12 +8,12 @@ import {
   NAME_MAX,
   checkDescription,
   checkName,
-  checkTags,
   type CheckedPack,
 } from '@shared/validate';
 import AvatarPreview from '@/components/AvatarPreview.vue';
 import PackDropzone from '@/components/PackDropzone.vue';
-import TagInput from '@/components/TagInput.vue';
+import AvatarTags from '@/components/AvatarTags.vue';
+import { checkDraft, tagDraft, tagsChanged } from '@/lib/avatar-tags';
 import { formatBytes, t } from '@/i18n';
 import { ApiClientError, api } from '@/lib/api';
 import { avatarStatusTone } from '@/lib/status';
@@ -29,7 +29,8 @@ const loadError = ref('');
 
 const name = ref('');
 const description = ref('');
-const tags = ref<string[]>([]);
+const draft = ref(tagDraft());
+const checkedTags = computed(() => checkDraft(draft.value));
 const replacementPack = ref<CheckedPack | null>(null);
 
 const saving = ref(false);
@@ -49,7 +50,7 @@ async function load() {
     detail.value = data;
     name.value = data.name;
     description.value = data.description;
-    tags.value = [...data.tags];
+    draft.value = tagDraft(data);
   } catch (err) {
     if (my !== seq) return;
     detail.value = null;
@@ -76,10 +77,6 @@ function onPackLoaded(pack: CheckedPack) {
   saveError.value = '';
 }
 
-function sameTags(a: string[], b: string[]): boolean {
-  return a.length === b.length && a.every((v, i) => v === b[i]);
-}
-
 async function submit() {
   if (!detail.value || saving.value) return;
   saveError.value = '';
@@ -94,7 +91,7 @@ async function submit() {
     saveError.value = descCheck.message;
     return;
   }
-  const tagsCheck = checkTags(tags.value);
+  const tagsCheck = checkedTags.value;
   if (!tagsCheck.ok) {
     saveError.value = tagsCheck.message;
     return;
@@ -103,7 +100,7 @@ async function submit() {
   const patch: UpdateAvatarRequest = {};
   if (nameCheck.value !== detail.value.name) patch.name = nameCheck.value;
   if (descCheck.value !== detail.value.description) patch.description = descCheck.value;
-  if (!sameTags(tagsCheck.value, detail.value.tags)) patch.tags = tagsCheck.value;
+  if (tagsChanged(detail.value, tagsCheck.value)) Object.assign(patch, tagsCheck.value);
   if (replacementPack.value) patch.pack = replacementPack.value.pack;
 
   if (Object.keys(patch).length === 0) {
@@ -215,10 +212,7 @@ async function submit() {
           />
         </label>
 
-        <div class="field">
-          <span class="field-label">{{ t('publish.tagsLabel') }}</span>
-          <TagInput v-model="tags" />
-        </div>
+        <AvatarTags v-model="draft" />
 
         <div class="field">
           <span class="field-label">{{ t('edit.replacePackLabel') }}</span>
@@ -238,7 +232,7 @@ async function submit() {
           <UiButton :to="`/a/${encodeURIComponent(detail.id)}`" variant="secondary">
             {{ t('common.cancel') }}
           </UiButton>
-          <UiButton type="submit" variant="primary" :disabled="saving" data-testid="edit-submit">
+          <UiButton type="submit" variant="primary" :disabled="saving || !checkedTags.ok" data-testid="edit-submit">
             {{ saving ? t('edit.submitting') : t('edit.submit') }}
           </UiButton>
         </div>

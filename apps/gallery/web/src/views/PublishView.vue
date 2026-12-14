@@ -7,12 +7,12 @@ import {
   NAME_MAX,
   checkDescription,
   checkName,
-  checkTags,
   type CheckedPack,
 } from '@shared/validate';
 import AvatarPreview from '@/components/AvatarPreview.vue';
 import PackDropzone from '@/components/PackDropzone.vue';
-import TagInput from '@/components/TagInput.vue';
+import AvatarTags from '@/components/AvatarTags.vue';
+import { checkDraft, tagDraft } from '@/lib/avatar-tags';
 import { formatBytes, t } from '@/i18n';
 import { api } from '@/lib/api';
 import {
@@ -32,7 +32,8 @@ const makerError = ref('');
 
 const name = ref('');
 const description = ref('');
-const tags = ref<string[]>([]);
+const draft = ref(tagDraft());
+const checkedTags = computed(() => checkDraft(draft.value));
 const agreeDisclaimer = ref(false);
 
 const submitting = ref(false);
@@ -98,6 +99,7 @@ const canSubmit = computed(
       !isBanned.value &&
         checkedPack.value &&
         name.value.trim() &&
+        checkedTags.value.ok &&
         agreeDisclaimer.value &&
         !submitting.value,
     ),
@@ -127,7 +129,7 @@ async function submit() {
     submitError.value = descCheck.message;
     return;
   }
-  const tagsCheck = checkTags(tags.value);
+  const tagsCheck = checkedTags.value;
   if (!tagsCheck.ok) {
     submitError.value = tagsCheck.message;
     return;
@@ -138,7 +140,7 @@ async function submit() {
     const created = await api.createAvatar({
       name: nameCheck.value,
       description: descCheck.value,
-      tags: tagsCheck.value,
+      ...tagsCheck.value,
       pack: checkedPack.value.pack,
       agreeDisclaimer: true,
     });
@@ -253,10 +255,7 @@ async function submit() {
           />
         </label>
 
-        <div class="field">
-          <span class="field-label">{{ t('publish.tagsLabel') }}</span>
-          <TagInput v-model="tags" />
-        </div>
+        <AvatarTags v-model="draft" />
 
         <div class="disclaimer-box">
           <div class="disclaimer-title">{{ t('publish.disclaimerTitle') }}</div>

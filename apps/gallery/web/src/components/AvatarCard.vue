@@ -180,6 +180,7 @@ defineProps<{
 }
 
 .mini-tag {
+  overflow-wrap: anywhere;
   font-size: 11.5px;
   color: var(--text-3);
   background: var(--surface-2);

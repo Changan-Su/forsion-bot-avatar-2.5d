@@ -131,7 +131,7 @@ export const api = {
       method: 'DELETE',
     }),
 
-  listTags: (limit = 30) => request<TagsResponse>(`/api/tags${qs({ limit })}`, { cache: 'no-cache' }),
+  listTags: (limit = 30, q?: string) => request<TagsResponse>(`/api/tags${qs({ limit, q })}`, { cache: 'no-cache' }),
 
   reportAvatar: (id: string, body: CreateReportRequest) =>
     request<{ id: number }>(`/api/avatars/${encodeURIComponent(id)}/report`, {

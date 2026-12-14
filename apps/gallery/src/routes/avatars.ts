@@ -8,17 +8,19 @@ import { enforcePublishQuota, enforceRateLimit } from '../rate-limit';
 import type {
   AvatarDetail,
   AvatarListResponse,
+  AvatarOrigin,
   AvatarStatus,
   AvatarSummary,
   LikeResponse,
   TagsResponse,
 } from '../shared/types';
 import {
+  checkAvatarTags,
   checkDescription,
   checkName,
   checkPack,
   checkReport,
-  checkTags,
+  identityTags,
   normalizeTag,
   parseImageDataUrl,
   type Checked,
@@ -33,6 +35,7 @@ const Q_MAX = 64;
 
 /** Columns every list reads: metadata only, never `pack` or `thumb`. */
 const SUMMARY_COLUMNS = `a.id, a.name, a.description, a.like_count, a.pack_size, a.status,
+  a.is_original, a.source_tag, a.character_tag,
   a.created_at, a.updated_at, u.login AS author_login, u.avatar_url AS author_avatar,
   (SELECT json_group_array(tag) FROM (SELECT tag FROM avatar_tags t WHERE t.avatar_id = a.id ORDER BY tag)) AS tags`;
 
@@ -47,27 +50,42 @@ interface SummaryRow {
   updated_at: number;
   author_login: string;
   author_avatar: string | null;
-  tags: string | null;
+  is_original: 0 | 1 | null;
+  source_tag: string | null;
+  character_tag: string | null;
+  tags: string;
 }
 
-const toSummary = (r: SummaryRow): AvatarSummary => ({
-  id: r.id,
-  name: r.name,
-  description: r.description,
-  tags: r.tags ? (JSON.parse(r.tags) as string[]) : [],
-  author: { login: r.author_login, avatarUrl: r.author_avatar },
-  likeCount: r.like_count,
-  packSize: r.pack_size,
-  status: r.status,
-  createdAt: new Date(r.created_at).toISOString(),
-  updatedAt: new Date(r.updated_at).toISOString(),
-  thumbUrl: `/api/avatars/${r.id}/thumb?v=${r.updated_at}`,
+const toOrigin = (r: SummaryRow): AvatarOrigin => ({
+  isOriginal: r.is_original === null ? null : r.is_original === 1,
+  sourceTag: r.source_tag,
+  characterTag: r.character_tag,
 });
+
+const storedTags = (r: SummaryRow): string[] => JSON.parse(r.tags);
+
+function toSummary(r: SummaryRow): AvatarSummary {
+  const origin = toOrigin(r);
+  return {
+    id: r.id,
+    name: r.name,
+    description: r.description,
+    ...origin,
+    tags: [...new Set([...identityTags(origin), ...storedTags(r)])],
+    author: { login: r.author_login, avatarUrl: r.author_avatar },
+    likeCount: r.like_count,
+    packSize: r.pack_size,
+    status: r.status,
+    createdAt: new Date(r.created_at).toISOString(),
+    updatedAt: new Date(r.updated_at).toISOString(),
+    thumbUrl: `/api/avatars/${r.id}/thumb?v=${r.updated_at}`,
+  };
+}
 
 const unwrap = <T>(r: Checked<T>): T => (r.ok ? r.value : fail(r.code, r.message));
 
 /** Escapes LIKE wildcards; used with `ESCAPE '\'`. */
-const likePattern = (q: string) => `%${q.replace(/[\\%_]/g, (m) => `\\${m}`)}%`;
+const likePattern = (q: string, prefixOnly = false) => `${prefixOnly ? '' : '%'}${q.replace(/[\\%_]/g, (m) => `\\${m}`)}%`;
 
 // ---- list ------------------------------------------------------------------------------------
 
@@ -279,14 +297,14 @@ avatars.get('/avatars/:id/pack', async (c) => {
 
 // ---- publish / edit / delete --------------------------------------------------------------------
 
-async function replaceTags(db: D1Database, id: string, tags: string[]): Promise<D1PreparedStatement[]> {
+function replaceTags(db: D1Database, id: string, tags: string[]): D1PreparedStatement[] {
   return [
     db.prepare('DELETE FROM avatar_tags WHERE avatar_id = ?').bind(id),
     ...tags.map((tag) => db.prepare('INSERT INTO avatar_tags (avatar_id, tag) VALUES (?, ?)').bind(id, tag)),
   ];
 }
 
-/** POST /api/avatars { name, description, tags, pack, agreeDisclaimer: true } */
+/** POST /api/avatars — require a declaration on every publication. */
 avatars.post('/avatars', async (c) => {
   const user = await requireActiveUser(c);
   await enforceRateLimit(c, 'publish', `u:${user.id}`);
@@ -296,8 +314,8 @@ avatars.post('/avatars', async (c) => {
   if (body!.agreeDisclaimer !== true) fail('bad_request', 'you must agree to the disclaimer to publish');
   const name = unwrap(checkName(body!.name));
   const description = unwrap(checkDescription(body!.description));
-  const tags = unwrap(checkTags(body!.tags));
   const pack = unwrap(checkPack(body!.pack));
+  const origin = unwrap(checkAvatarTags(body!));
 
   const id = randomToken(8); // 11 characters, 64 bits
   const now = Date.now();
@@ -305,18 +323,22 @@ avatars.post('/avatars', async (c) => {
   await db.batch([
     db
       .prepare(
-        `INSERT INTO avatars (id, author_id, name, description, pack, thumb, pack_size, status, like_count, content_version, created_at, updated_at)
-         VALUES (?, ?, ?, ?, ?, ?, ?, 'published', 0, 1, ?, ?)`,
+        `INSERT INTO avatars (id, author_id, name, description, pack, thumb, pack_size, status, like_count,
+          content_version, created_at, updated_at, is_original, source_tag, character_tag)
+         VALUES (?, ?, ?, ?, ?, ?, ?, 'published', 0, 1, ?, ?, ?, ?, ?)`,
       )
-      .bind(id, user.id, name, description, pack.json, pack.thumb, pack.size, now, now),
-    ...(await replaceTags(db, id, tags)),
+      .bind(
+        id, user.id, name, description, pack.json, pack.thumb, pack.size, now, now,
+        Number(origin.isOriginal), origin.sourceTag, origin.characterTag,
+      ),
+    ...replaceTags(db, id, origin.tags),
   ]);
   const row = await loadAvatar(c, id);
   const detail: AvatarDetail = { ...toSummary(row!), likedByMe: false, isMine: true, packUrl: `/api/avatars/${id}/pack` };
   return c.json(detail, 201);
 });
 
-/** PATCH /api/avatars/:id — author only, published avatars only. Any of name, description, tags, pack. */
+/** PATCH /api/avatars/:id — author only, published avatars only. */
 avatars.patch('/avatars/:id', async (c) => {
   const user = await requireActiveUser(c);
   await enforceRateLimit(c, 'edit', `u:${user.id}`);
@@ -349,8 +371,19 @@ avatars.patch('/avatars/:id', async (c) => {
     sets.push('pack = ?', 'thumb = ?', 'pack_size = ?');
     binds.push(pack.json, pack.thumb, pack.size);
   }
-  const tags = body!.tags !== undefined ? unwrap(checkTags(body!.tags)) : null;
-  if (!sets.length && !tags) fail('bad_request', 'nothing to update');
+  let tags: string[] | undefined;
+  const changesTags = ['isOriginal', 'sourceTag', 'characterTag', 'tags'].some((key) => key in body!);
+  if (changesTags || row!.is_original === null) {
+    const previous = toOrigin(row!);
+    // Replace the previous identity, retaining only additional tags when tags was omitted.
+    const oldIdentity = identityTags(previous);
+    const extras = storedTags(row!).filter((tag) => !oldIdentity.includes(tag));
+    const origin = unwrap(checkAvatarTags({ ...previous, tags: extras, ...body }));
+    sets.push('is_original = ?', 'source_tag = ?', 'character_tag = ?');
+    binds.push(Number(origin.isOriginal), origin.sourceTag, origin.characterTag);
+    tags = origin.tags;
+  }
+  if (!sets.length) fail('bad_request', 'nothing to update');
 
   // updated_at always moves forward so thumbnail/pack ETags rotate; content_version increments so
   // reporters whose prior report was dismissed can report modified content again.
@@ -360,7 +393,7 @@ avatars.patch('/avatars/:id', async (c) => {
   const db = c.env.DB;
   await db.batch([
     db.prepare(`UPDATE avatars SET ${sets.join(', ')} WHERE id = ?`).bind(...binds, row!.id),
-    ...(tags ? await replaceTags(db, row!.id, tags) : []),
+    ...(tags ? replaceTags(db, row!.id, tags) : []),
   ]);
   const updated = await loadAvatar(c, row!.id);
   const liked = await db.prepare('SELECT 1 FROM likes WHERE user_id = ? AND avatar_id = ?').bind(user.id, row!.id).first();
@@ -425,14 +458,16 @@ avatars.delete('/avatars/:id/like', (c) => setLike(c, false));
 
 // ---- tags -----------------------------------------------------------------------------------
 
-/** GET /api/tags?limit — most used tags among published avatars. */
+/** GET /api/tags?q&limit — prefer prefix matches, then rank by popularity. */
 avatars.get('/tags', async (c) => {
   const limit = intParam(c.req.query('limit'), 30, 100);
+  const q = normalizeTag(c.req.query('q') ?? '').slice(0, Q_MAX);
   const { results } = await c.env.DB.prepare(
     `SELECT t.tag, COUNT(*) AS count FROM avatar_tags t JOIN avatars a ON a.id = t.avatar_id
-     WHERE a.status = 'published' GROUP BY t.tag ORDER BY count DESC, t.tag ASC LIMIT ?`,
+     WHERE a.status = 'published' ${q ? `AND t.tag LIKE ? ESCAPE '\\'` : ''}
+     GROUP BY t.tag ORDER BY ${q ? `(t.tag LIKE ? ESCAPE '\\') DESC,` : ''} count DESC, t.tag ASC LIMIT ?`,
   )
-    .bind(limit)
+    .bind(...(q ? [likePattern(q), likePattern(q, true)] : []), limit)
     .all<{ tag: string; count: number }>();
   const body: TagsResponse = { tags: results };
   c.header('cache-control', 'public, max-age=60');

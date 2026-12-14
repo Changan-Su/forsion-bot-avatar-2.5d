@@ -124,11 +124,15 @@ describe('publishing', () => {
     const alice = await login('alice');
     const res = await call('/api/avatars', {
       cookie: alice,
-      body: { name: ' 抚子 ', description: 'Yuru Camp', tags: ['Yuru Camp', 'yuru-camp'], pack: pack(), agreeDisclaimer: true },
+      body: {
+        name: ' 抚子 ', description: 'Yuru Camp',
+        isOriginal: false, sourceTag: '#Yuru-Camp', characterTag: 'Nadeshiko',
+        tags: ['Yuru Camp', 'yuru-camp'], pack: pack(), agreeDisclaimer: true,
+      },
     });
     expect(res.status).toBe(201);
     const a = await json<AvatarDetail>(res);
-    expect(a).toMatchObject({ name: '抚子', tags: ['yuru-camp'], author: { login: 'alice' }, isMine: true, likeCount: 0, status: 'published' });
+    expect(a).toMatchObject({ name: '抚子', tags: ['yuru-camp', 'nadeshiko'], author: { login: 'alice' }, isMine: true, likeCount: 0, status: 'published' });
     expect(a.packSize).toBeGreaterThan(150_000);
 
     const stored = await call(a.packUrl);
@@ -140,7 +144,7 @@ describe('publishing', () => {
     const alice = await login('alice');
     const a = await publish(alice);
     const writes: [string, string, unknown?][] = [
-      ['POST', '/api/avatars', { name: 'x', pack: smallPack(), agreeDisclaimer: true }],
+      ['POST', '/api/avatars', { name: 'x', isOriginal: true, pack: smallPack(), agreeDisclaimer: true }],
       ['PATCH', `/api/avatars/${a.id}`, { name: 'y' }],
       ['DELETE', `/api/avatars/${a.id}`],
       ['POST', `/api/avatars/${a.id}/like`],
@@ -155,7 +159,7 @@ describe('publishing', () => {
   });
 
   it('refuses to publish without agreeing to the disclaimer', async () => {
-    const res = await call('/api/avatars', { cookie: await login('alice'), body: { name: 'x', pack: smallPack() } });
+    const res = await call('/api/avatars', { cookie: await login('alice'), body: { name: 'x', isOriginal: true, pack: smallPack() } });
     expect(res.status).toBe(400);
   });
 
@@ -163,7 +167,7 @@ describe('publishing', () => {
     const alice = await login('alice');
     const p = smallPack();
     (p.layers as Record<string, unknown>).hair = 'https://evil.example/a.webp';
-    const res = await call('/api/avatars', { cookie: alice, body: { name: 'x', pack: p, agreeDisclaimer: true } });
+    const res = await call('/api/avatars', { cookie: alice, body: { name: 'x', isOriginal: true, pack: p, agreeDisclaimer: true } });
     expect(res.status).toBe(400);
     expect((await json(res)).error.code).toBe('invalid_pack');
   });
@@ -172,7 +176,7 @@ describe('publishing', () => {
     const alice = await login('alice');
     const p = smallPack();
     p.layers.back = tinyWebp() + 'AAAA'.repeat(Math.ceil(MAX_BODY_BYTES / 4));
-    const res = await call('/api/avatars', { cookie: alice, body: { name: 'x', pack: p, agreeDisclaimer: true } });
+    const res = await call('/api/avatars', { cookie: alice, body: { name: 'x', isOriginal: true, pack: p, agreeDisclaimer: true } });
     expect(res.status).toBe(413);
     expect((await json(res)).error.code).toBe('payload_too_large');
   });
@@ -182,20 +186,20 @@ describe('publishing', () => {
     const evil = await call('/api/avatars', {
       cookie: alice,
       origin: 'https://evil.example',
-      body: { name: 'x', pack: smallPack(), agreeDisclaimer: true },
+      body: { name: 'x', isOriginal: true, pack: smallPack(), agreeDisclaimer: true },
     });
     expect(evil.status).toBe(403);
     const noOrigin = await call('/api/avatars', {
       cookie: alice,
       origin: null,
-      body: { name: 'x', pack: smallPack(), agreeDisclaimer: true },
+      body: { name: 'x', isOriginal: true, pack: smallPack(), agreeDisclaimer: true },
     });
     expect(noOrigin.status).toBe(403);
     const sameSite = await call('/api/avatars', {
       cookie: alice,
       origin: null,
       headers: { 'sec-fetch-site': 'same-origin' },
-      body: { name: 'x', pack: smallPack(), agreeDisclaimer: true },
+      body: { name: 'x', isOriginal: true, pack: smallPack(), agreeDisclaimer: true },
     });
     expect(sameSite.status).toBe(201);
   });
@@ -217,7 +221,7 @@ describe('editing and deleting', () => {
     });
     expect(res.status).toBe(200);
     const updated = await json<AvatarDetail>(res);
-    expect(updated).toMatchObject({ name: 'Renamed', tags: ['oc'] });
+    expect(updated).toMatchObject({ name: 'Renamed', tags: ['original', 'oc'] });
     expect(updated.thumbUrl).not.toBe(a.thumbUrl); // new pack → new thumbnail version
     expect((await json(await call(a.packUrl))).name).toBe('v2');
   });
@@ -336,6 +340,7 @@ describe('listing', () => {
     await publish(alice, { tags: ['yuru-camp'] });
     const body = await json<TagsResponse>(await call('/api/tags'));
     expect(body.tags).toEqual([
+      { tag: 'original', count: 2 },
       { tag: 'yuru-camp', count: 2 },
       { tag: 'oc', count: 1 },
     ]);
@@ -787,5 +792,120 @@ describe('errors', () => {
     } finally {
       (env as { DEV_LOGIN?: string }).DEV_LOGIN = prev;
     }
+  });
+});
+
+describe('avatar origin', () => {
+  const fan = { isOriginal: false, sourceTag: 'yuru-camp', characterTag: 'nadeshiko' };
+
+  it('rejects missing or inconsistent declarations before storing anything', async () => {
+    const cookie = await login('alice');
+    for (const fields of [
+      {}, { isOriginal: 1 }, { ...fan, sourceTag: '' }, { ...fan, characterTag: null },
+      { ...fan, sourceTag: '#Original' }, { ...fan, characterTag: 'a#b' }, { ...fan, tags: ['#ORIGINAL'] },
+      { ...fan, tags: ['a', 'b', 'c', 'd', 'e', 'f', 'g'] },
+      { isOriginal: true, tags: ['a', 'b', 'c', 'd', 'e', 'f', 'g', 'h'] },
+    ]) {
+      const res = await call('/api/avatars', {
+        cookie, body: { name: 'test', pack: smallPack(), agreeDisclaimer: true, ...fields },
+      });
+      expect(res.status).toBe(400);
+      expect((await json(res)).error.code).toBe('bad_request');
+    }
+    expect((await json(await call('/api/avatars'))).items).toEqual([]);
+  });
+
+  it('places identity first on every read and indexes it alongside ordinary tags', async () => {
+    const cookie = await login('alice');
+    const a = await publish(cookie, { ...fan, sourceTag: '#Yuru Camp', tags: ['z', 'aaa', '#Nadeshiko', 'abc'] });
+    const expected = { ...fan, tags: ['yuru-camp', 'nadeshiko', 'aaa', 'abc', 'z'] };
+    expect(a).toMatchObject(expected);
+    expect(await json(await call(`/api/avatars/${a.id}`))).toMatchObject(expected);
+    for (const path of ['/api/avatars?tag=%23Yuru-Camp', '/api/avatars?tag=nadeshiko', '/api/me/avatars']) {
+      expect((await json(await call(path, { cookie }))).items).toMatchObject([expected]);
+    }
+    const b = await publish(cookie, { ...fan, sourceTag: '#NADESHIKO', tags: [] });
+    expect(b).toMatchObject({ sourceTag: 'nadeshiko', characterTag: 'nadeshiko', tags: ['nadeshiko'] });
+    expect((await json(await call('/api/tags?q=nade'))).tags).toEqual([{ tag: 'nadeshiko', count: 2 }]);
+  });
+
+  it('merges partial edits, removes superseded identity and never clears required tags', async () => {
+    const cookie = await login('alice');
+    const a = await publish(cookie, { ...fan, isOriginal: true, tags: ['aaa'] });
+    const path = `/api/avatars/${a.id}`;
+    const patch = async (body: unknown) => {
+      const res = await call(path, { cookie, method: 'PATCH', body });
+      expect(res.status).toBe(200);
+      return json<AvatarDetail>(res);
+    };
+    const original = { isOriginal: true, sourceTag: null, characterTag: null, tags: ['original', 'aaa'] };
+    expect(a).toMatchObject(original);
+    expect(await patch({ name: 'new' })).toMatchObject(original);
+    expect(await patch(fan)).toMatchObject({ ...fan, tags: ['yuru-camp', 'nadeshiko', 'aaa'] });
+    expect(await patch({ description: 'new', pack: smallPack() })).toMatchObject(fan);
+    expect(await patch({ characterTag: '#Rin' })).toMatchObject({ tags: ['yuru-camp', 'rin', 'aaa'] });
+    for (const tags of [null, []]) expect((await patch({ tags })).tags).toEqual(['yuru-camp', 'rin']);
+    for (const body of [
+      { isOriginal: null }, { sourceTag: null }, { characterTag: '' }, { tags: ['#Original'] },
+      { characterTag: 'original' }, { tags: ['a', 'b', 'c', 'd', 'e', 'f', 'g'] },
+    ]) {
+      expect((await call(path, { cookie, method: 'PATCH', body })).status).toBe(400);
+    }
+    expect((await json(await call(path))).tags).toEqual(['yuru-camp', 'rin']);
+    expect(await patch({ isOriginal: true })).toMatchObject({ ...original, tags: ['original'] });
+    expect((await patch({ tags: [] })).tags).toEqual(['original']);
+    expect((await call(path, { cookie, method: 'PATCH', body: { isOriginal: false } })).status).toBe(400);
+  });
+
+  it('preserves unknown origin on reads and requires a declaration on first edit', async () => {
+    const cookie = await login('alice');
+    const a = await publish(cookie, { ...fan, tags: ['aaa'] });
+    await env.DB.prepare('UPDATE avatars SET is_original = NULL, source_tag = NULL, character_tag = NULL').run();
+    const path = `/api/avatars/${a.id}`;
+    expect(await json(await call(path))).toMatchObject({
+      isOriginal: null, sourceTag: null, characterTag: null, tags: ['aaa', 'nadeshiko', 'yuru-camp'],
+    });
+    for (const body of [{ name: 'new' }, { tags: [] }]) {
+      expect((await call(path, { cookie, method: 'PATCH', body })).status).toBe(400);
+    }
+    expect(await json(await call(path, { cookie, method: 'PATCH', body: fan }))).toMatchObject({
+      ...fan, tags: ['yuru-camp', 'nadeshiko', 'aaa'],
+    });
+  });
+});
+
+describe('tag suggestions', () => {
+  const search = async (q: string, limit = 30) =>
+    (await json<TagsResponse>(await call(`/api/tags?q=${encodeURIComponent(q)}&limit=${limit}`))).tags;
+
+  it('ranks prefix before frequency, escapes LIKE, and counts published avatars only', async () => {
+    const cookie = await login('alice');
+    await publish(cookie, { tags: ['a-camp', 'camp_z', 'camp-b', 'camp-a', 'camp-c'] });
+    await publish(cookie, { tags: ['a-camp', 'camp-b'] });
+    await publish(cookie, { tags: ['a-camp'] });
+    for (const status of ['hidden', 'removed']) {
+      const a = await publish(cookie, { tags: ['camp-a', 'camp-secret'] });
+      await env.DB.prepare('UPDATE avatars SET status = ? WHERE id = ?').bind(status, a.id).run();
+    }
+    expect(await search(' #ＣＡＭＰ ', 5)).toEqual([
+      { tag: 'camp-b', count: 2 }, { tag: 'camp-a', count: 1 }, { tag: 'camp-c', count: 1 },
+      { tag: 'camp_z', count: 1 }, { tag: 'a-camp', count: 3 },
+    ]);
+    expect(await search('Camp B', 1)).toEqual([{ tag: 'camp-b', count: 2 }]);
+    expect(await search('_')).toEqual([{ tag: 'camp_z', count: 1 }]);
+    expect(await search('%')).toEqual([]);
+    expect(await search('\\')).toEqual([]);
+    expect(await search('', 1)).toEqual([{ tag: 'a-camp', count: 3 }]);
+    expect(await search(' # ')).toEqual((await json(await call('/api/tags'))).tags);
+  });
+
+  it('finds tags beyond the first 24 before limiting results', async () => {
+    const cookie = await login('alice');
+    for (let i = 0; i < 4; i++) {
+      await publish(cookie, { tags: Array.from({ length: 6 }, (_, j) => `tag-${i}-${j}`) });
+    }
+    await publish(cookie, { tags: ['zzz'] });
+    expect((await search('', 24)).map(({ tag }) => tag)).not.toContain('zzz');
+    expect(await search('#Z', 1)).toEqual([{ tag: 'zzz', count: 1 }]);
   });
 });

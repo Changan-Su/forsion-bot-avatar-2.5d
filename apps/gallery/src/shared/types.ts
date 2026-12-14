@@ -47,8 +47,15 @@ export interface MeResponse {
     | null;
 }
 
+/** Null origin is reserved for avatars published before declarations were required. */
+export interface AvatarOrigin {
+  isOriginal: boolean | null;
+  sourceTag: string | null;
+  characterTag: string | null;
+}
+
 /** One entry of a list. Never carries the pack or the thumbnail itself (see `thumbUrl`). */
-export interface AvatarSummary {
+export interface AvatarSummary extends AvatarOrigin {
   id: string;
   name: string;
   description: string;
@@ -89,16 +96,20 @@ export interface AvatarDetail extends AvatarSummary {
 }
 
 /** POST /api/avatars */
-export interface CreateAvatarRequest {
+export type CreateAvatarRequest = (
+  | { isOriginal: true; sourceTag?: null; characterTag?: null }
+  | { isOriginal: false; sourceTag: string; characterTag: string }
+) & {
   name: string;
   description?: string;
   tags?: string[];
   pack: AvatarPack;
   agreeDisclaimer: true;
-}
+};
 
 /** PATCH /api/avatars/:id — every field is optional; a new pack also refreshes the thumbnail. */
-export interface UpdateAvatarRequest {
+export interface UpdateAvatarRequest extends Partial<AvatarOrigin> {
+  isOriginal?: boolean;
   name?: string;
   description?: string;
   tags?: string[];
