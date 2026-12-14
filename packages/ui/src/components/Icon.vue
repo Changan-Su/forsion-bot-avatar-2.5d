@@ -48,6 +48,7 @@ const ICONS = {
   'alert-circle': '<circle cx="12" cy="12" r="9"/><path d="M12 8v4M12 16h.01"/>',
   info: '<circle cx="12" cy="12" r="9"/><path d="M12 16v-4M12 8h.01"/>',
   'log-out': '<path d="M9 21H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h4M16 17l5-5-5-5M21 12H9"/>',
+  'filter-x': '<path d="M13.01 3H2l8 9.46V19l4 2v-8.54l.9-1.06"/><path d="m22 3-5 5M17 3l5 5"/>',
 } as const;
 
 export type IconName = keyof typeof ICONS;

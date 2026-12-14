@@ -125,7 +125,18 @@ onMounted(() => {
     </section>
 
     <section v-if="displayTags.length || hasActiveFilters" class="filter-bar">
-      <div v-if="displayTags.length" class="tag-strip">
+      <div v-if="displayTags.length || queryAuthor" class="tag-strip">
+        <span v-if="queryAuthor" class="tag-chip active">
+          <span>{{ t('home.filterByAuthor', { author: queryAuthor }) }}</span>
+          <button
+            type="button"
+            class="chip-x"
+            :aria-label="t('home.clearAuthor')"
+            @click="updateQuery({ author: undefined })"
+          >
+            <Icon name="x" :size="12" />
+          </button>
+        </span>
         <button
           v-if="queryTag"
           type="button"
@@ -149,22 +160,16 @@ onMounted(() => {
         </button>
       </div>
 
-      <div v-if="hasActiveFilters" class="active-bar">
-        <span v-if="queryAuthor" class="tag-chip active">
-          <span>{{ t('home.filterByAuthor', { author: queryAuthor }) }}</span>
-          <button
-            type="button"
-            class="chip-x"
-            :aria-label="t('home.clearAuthor')"
-            @click="updateQuery({ author: undefined })"
-          >
-            <Icon name="x" :size="12" />
-          </button>
-        </span>
-        <UiButton variant="ghost" size="sm" @click="clearFilters">
-          {{ t('home.clearFilters') }}
-        </UiButton>
-      </div>
+      <button
+        v-if="hasActiveFilters"
+        type="button"
+        class="clear-filters-btn"
+        :aria-label="t('home.clearFilters')"
+        :title="t('home.clearFilters')"
+        @click="clearFilters"
+      >
+        <Icon name="filter-x" :size="16" />
+      </button>
     </section>
 
     <section v-if="loading" class="grid" aria-busy="true">
@@ -250,11 +255,14 @@ onMounted(() => {
 }
 
 .filter-bar {
-  display: grid;
-  gap: 10px;
+  display: flex;
+  align-items: flex-start;
+  gap: 8px;
 }
 
 .tag-strip {
+  flex: 1 1 0;
+  min-width: 0;
   align-items: center;
   display: flex;
   flex-wrap: wrap;
@@ -273,11 +281,25 @@ onMounted(() => {
   opacity: 0.72;
 }
 
-.active-bar {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  gap: 8px;
+.clear-filters-btn {
+  flex: none;
+  margin-left: auto;
+  width: 28px;
+  height: 28px;
+  padding: 0;
+  display: grid;
+  place-items: center;
+  border: 0;
+  border-radius: var(--radius-sm);
+  background: transparent;
+  color: var(--text-2);
+  cursor: pointer;
+  transition: background-color 0.15s, color 0.15s;
+}
+
+.clear-filters-btn:hover {
+  background: var(--surface-2);
+  color: var(--text);
 }
 
 .chip-x {

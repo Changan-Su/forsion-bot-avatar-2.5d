@@ -347,4 +347,44 @@ describe('home search', () => {
     expect(router.currentRoute.value.fullPath).toBe('/');
     scope.stop();
   });
+
+  it('renders author chip, tags and icon-only clear button in one filter-bar row', async () => {
+    vi.spyOn(api, 'listAvatars').mockResolvedValue({ items: [], nextCursor: null });
+
+    const withTagAndAuthor = await home('/?tag=yurucamp&author=alice');
+    const html = await renderToString(createSSRApp(HomeView).use(withTagAndAuthor.router));
+    const filterBar = html.match(/<section[^>]*class="filter-bar"[^>]*>[\s\S]*?<\/section>/)?.[0] ?? '';
+    expect(filterBar).toBeTruthy();
+    expect(filterBar).not.toContain('active-bar');
+    expect(filterBar).toContain('tag-strip');
+
+    const authorIdx = filterBar.indexOf(t('home.filterByAuthor', { author: 'alice' }));
+    const allTagsIdx = filterBar.indexOf(t('home.allTags'));
+    const tagIdx = filterBar.indexOf('#yurucamp');
+    const clearBtnMatch = filterBar.match(/<button[^>]*class="clear-filters-btn"[^>]*>[\s\S]*?<\/button>/);
+    expect(authorIdx).toBeGreaterThan(-1);
+    expect(allTagsIdx).toBeGreaterThan(authorIdx);
+    expect(tagIdx).toBeGreaterThan(allTagsIdx);
+    expect(clearBtnMatch).toBeTruthy();
+    const clearBtn = clearBtnMatch![0];
+    expect(clearBtn).toContain(`aria-label="${t('home.clearFilters')}"`);
+    expect(clearBtn).toContain(`title="${t('home.clearFilters')}"`);
+    expect(clearBtn).toContain('<svg');
+    expect(clearBtn).toContain('M13.01 3H2');
+    expect(clearBtn.replace(/<[^>]+>/g, '').trim()).toBe('');
+    withTagAndAuthor.scope.stop();
+
+    const keywordOnly = await home('/?q=abc');
+    const keywordHtml = await renderToString(createSSRApp(HomeView).use(keywordOnly.router));
+    const keywordBar = keywordHtml.match(/<section[^>]*class="filter-bar"[^>]*>[\s\S]*?<\/section>/)?.[0] ?? '';
+    expect(keywordBar).toContain('clear-filters-btn');
+    expect(keywordBar).not.toContain('tag-strip');
+    keywordOnly.scope.stop();
+
+    const plain = await home('/');
+    const plainHtml = await renderToString(createSSRApp(HomeView).use(plain.router));
+    expect(plainHtml).not.toContain('filter-bar');
+    expect(plainHtml).not.toContain('clear-filters-btn');
+    plain.scope.stop();
+  });
 });
