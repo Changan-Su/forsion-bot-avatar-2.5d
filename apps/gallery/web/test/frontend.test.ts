@@ -4,6 +4,7 @@ import { renderToString } from 'vue/server-renderer';
 import { createMemoryHistory, createRouter } from 'vue-router';
 import { DEFAULT_THEME_STORAGE_KEY, useTheme } from '@bot-avatar/ui/theme';
 import UserMenu from '@/components/UserMenu.vue';
+import SiteLogo from '@/components/SiteLogo.vue';
 import { buildPlaygroundImportUrl, buildPlaygroundOrigins, normalizeOrigin } from '@/config';
 import { en } from '@/i18n/en';
 import { zh } from '@/i18n/zh';
@@ -227,6 +228,15 @@ describe('maker postMessage bridge & sessionStorage staging', () => {
 });
 
 describe('@bot-avatar/ui integration and moderation helpers', () => {
+  it('renders a static logo on the server without loading the browser-only textures', async () => {
+    const app = createSSRApp(SiteLogo);
+    app.use(createGalleryRouter(createMemoryHistory()));
+    const html = await renderToString(app);
+    expect(html).toContain('rin-logo.webp');
+    expect(html).toContain('aria-hidden="true"');
+    expect(html).not.toContain('<bot-avatar');
+  });
+
   afterEach(() => {
     user.value = null;
   });

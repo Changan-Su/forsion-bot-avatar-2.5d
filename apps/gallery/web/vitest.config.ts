@@ -8,7 +8,7 @@ const rootDir = path.resolve(webDir, '..');
 
 export default defineConfig({
   root: webDir,
-  plugins: [vue()],
+  plugins: [vue({ template: { compilerOptions: { isCustomElement: tag => tag === 'bot-avatar' } } })],
   resolve: {
     dedupe: ['vue', 'vue-router'],
     alias: {

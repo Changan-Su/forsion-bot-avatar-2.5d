@@ -1,5 +1,7 @@
 /// <reference types="vite/client" />
 
+declare module '@bot-avatar/core/rin' {}
+
 declare const __IS_DEV_SERVER__: boolean;
 
 interface ImportMetaEnv {
