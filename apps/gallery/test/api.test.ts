@@ -372,7 +372,12 @@ describe('thumbnail', () => {
     const bytes = new Uint8Array(await res.arrayBuffer());
     expect(String.fromCharCode(...bytes.subarray(8, 12))).toBe('WEBP');
     const etag = res.headers.get('etag')!;
-    expect((await call(a.thumbUrl, { headers: { 'if-none-match': etag } })).status).toBe(304);
+    expect(etag).toBe(`"${a.id}-${Date.parse(a.updatedAt)}"`);
+    const cached = await call(a.thumbUrl, { headers: { 'if-none-match': etag } });
+    expect(cached.status).toBe(304);
+    expect(await cached.text()).toBe('');
+    expect(cached.headers.get('etag')).toBe(etag);
+    expect(cached.headers.get('cache-control')).toBe(cc);
 
     // Admin hide rotates updated_at and makes public thumb return 404 + Cache-Control: no-store even with old ETag.
     const hideRes = await call(`/api/admin/avatars/${a.id}/status`, { cookie: admin, body: { action: 'hide' } });
@@ -392,6 +397,42 @@ describe('thumbnail', () => {
     const restoredThumb = await call(restoredDetail.thumbUrl, { headers: { 'if-none-match': etag } });
     expect(restoredThumb.status).toBe(200);
     expect(restoredThumb.headers.get('etag')).not.toBe(etag);
+  });
+
+  it('short-circuits a cache hit before parsing or decoding the stored data URL', async () => {
+    const a = await publish(await login('alice'));
+    const etag = (await call(a.thumbUrl)).headers.get('etag')!;
+    // Make parsing fail if the handler touches the payload on revalidation.
+    await env.DB.prepare("UPDATE avatars SET thumb = 'invalid' WHERE id = ?").bind(a.id).run();
+    const cached = await call(a.thumbUrl, { headers: { 'if-none-match': etag } });
+    expect(cached.status).toBe(304);
+    expect(await cached.text()).toBe('');
+  });
+
+  it.each(['hide', 'remove'])('checks access before conditional requests after %s', async (action) => {
+    const alice = await login('alice');
+    const bob = await login('bob');
+    const admin = await login('admin-user');
+    const a = await publish(alice);
+    const old = (await call(a.thumbUrl)).headers.get('etag')!;
+    const moderation = await call(`/api/admin/avatars/${a.id}/status`, { cookie: admin, body: { action } });
+    expect(moderation.status).toBe(200);
+    const current = (await call(a.thumbUrl, { cookie: alice })).headers.get('etag')!;
+    expect(current).not.toBe(old);
+    for (const etag of [old, current]) {
+      for (const cookie of [undefined, bob]) {
+        const denied = await call(a.thumbUrl, { cookie, headers: { 'if-none-match': etag } });
+        expect(denied.status).toBe(404);
+        expect(denied.headers.get('cache-control')).toBe('no-store');
+      }
+    }
+    for (const cookie of [alice, admin]) {
+      const allowed = await call(a.thumbUrl, { cookie, headers: { 'if-none-match': current } });
+      expect(allowed.status).toBe(200);
+      expect(allowed.headers.get('cache-control')).toBe('private, no-store');
+      expect(allowed.headers.get('vary')).toContain('Cookie');
+      expect(allowed.headers.get('etag')).toBe(current);
+    }
   });
 });
 

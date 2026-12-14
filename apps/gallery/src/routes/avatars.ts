@@ -251,12 +251,8 @@ avatars.get('/avatars/:id/thumb', async (c) => {
       fail('not_found', 'avatar not found', { 'cache-control': 'no-store' });
     }
   }
-  const img = parseImageDataUrl(row!.thumb);
-  if (!img) fail('internal', 'stored thumbnail is invalid');
-  const bytes = Uint8Array.from(atob(img!.base64), (ch) => ch.charCodeAt(0));
   const etag = `"${id}-${row!.updated_at}"`;
   const headers: Record<string, string> = {
-    'content-type': img!.mime,
     etag,
     'x-content-type-options': 'nosniff',
     'content-security-policy': "default-src 'none'",
@@ -264,6 +260,10 @@ avatars.get('/avatars/:id/thumb', async (c) => {
   };
   if (!published) headers.vary = 'Cookie';
   if (published && c.req.header('if-none-match') === etag) return new Response(null, { status: 304, headers });
+  const img = parseImageDataUrl(row!.thumb);
+  if (!img) fail('internal', 'stored thumbnail is invalid');
+  headers['content-type'] = img!.mime;
+  const bytes = Uint8Array.from(atob(img!.base64), (ch) => ch.charCodeAt(0));
   return new Response(bytes, { headers });
 });
 

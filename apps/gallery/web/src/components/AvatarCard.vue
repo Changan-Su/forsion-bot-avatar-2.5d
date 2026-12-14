@@ -41,6 +41,7 @@ defineProps<{
               width="18"
               height="18"
               loading="lazy"
+              decoding="async"
             />
             <span v-else class="author-img placeholder" aria-hidden="true">
               {{ avatar.author.login.slice(0, 1).toUpperCase() }}

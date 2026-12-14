@@ -14,6 +14,8 @@ const nextCursor = ref<string | null>(null);
 const loading = ref(true);
 const loadingMore = ref(false);
 const error = ref('');
+const canObserve = typeof IntersectionObserver === 'function';
+const sentinel = ref<HTMLElement | null>(null);
 
 const {
   tags, displayTags, searchInput, queryQ, queryTag, queryAuthor, querySort, hasActiveFilters,
@@ -37,6 +39,8 @@ let loadSeq = 0;
 async function loadAvatars() {
   const seq = ++loadSeq;
   loading.value = true;
+  loadingMore.value = false;
+  nextCursor.value = null;
   error.value = '';
   try {
     const res = await api.listAvatars({
@@ -60,26 +64,29 @@ async function loadAvatars() {
 }
 
 async function loadMore() {
-  if (!nextCursor.value || loadingMore.value) return;
+  const cursor = nextCursor.value;
+  if (!cursor || loading.value || loadingMore.value) return;
   const seq = loadSeq;
   loadingMore.value = true;
+  error.value = '';
   try {
     const res = await api.listAvatars({
       q: queryQ.value || undefined,
       tag: queryTag.value || undefined,
       author: queryAuthor.value || undefined,
       sort: querySort.value,
-      cursor: nextCursor.value,
+      cursor,
       limit: 24,
     });
     if (seq !== loadSeq) return;
     items.value = [...items.value, ...res.items];
-    nextCursor.value = res.nextCursor;
+    // Stop if the server returns a page that cannot advance the list.
+    nextCursor.value = res.items.length && res.nextCursor !== cursor ? res.nextCursor : null;
   } catch (err) {
     if (seq !== loadSeq) return;
     error.value = (err as Error).message || t('common.unknownError');
   } finally {
-    loadingMore.value = false;
+    if (seq === loadSeq) loadingMore.value = false;
   }
 }
 
@@ -93,6 +100,18 @@ async function loadTags() {
 }
 
 watch([queryQ, queryTag, queryAuthor, querySort], loadAvatars, { immediate: true });
+
+// Each successful append mounts a fresh sentinel. Observing it again also covers
+// tall viewports where the end of the list never leaves the preload area.
+watch(sentinel, (target, _, onCleanup) => {
+  if (!target) return;
+  const observer = new IntersectionObserver((entries) => {
+    if (sentinel.value !== target || error.value) return;
+    if (entries.some((entry) => entry.isIntersecting)) void loadMore();
+  }, { rootMargin: '0px 0px 400px 0px' });
+  observer.observe(target);
+  onCleanup(() => observer.disconnect());
+}, { flush: 'post' });
 
 onMounted(() => {
   void loadTags();
@@ -209,9 +228,14 @@ onMounted(() => {
       <p v-if="error" class="alert alert-error load-more-err" role="alert">{{ error }}</p>
 
       <div v-if="nextCursor" class="pager">
-        <UiButton variant="secondary" :disabled="loadingMore" @click="loadMore">
-          {{ loadingMore ? t('common.loadingMore') : t('common.loadMore') }}
+        <div v-if="loadingMore" class="loading-more" role="status">
+          <span class="spinner" aria-hidden="true" />
+          {{ t('common.loadingMore') }}
+        </div>
+        <UiButton v-else-if="error || !canObserve" variant="secondary" @click="loadMore">
+          {{ error ? t('common.retry') : t('common.loadMore') }}
         </UiButton>
+        <div v-else ref="sentinel" class="sentinel" aria-hidden="true" />
       </div>
     </template>
   </div>
@@ -329,6 +353,18 @@ onMounted(() => {
   display: flex;
   justify-content: center;
   padding-top: 8px;
+}
+
+.sentinel {
+  width: 100%;
+  height: 1px;
+}
+
+.loading-more {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  color: var(--text-2);
 }
 
 .load-more-err {

@@ -12,6 +12,7 @@ export default defineConfig({
   resolve: {
     dedupe: ['vue', 'vue-router'],
     alias: {
+      'vitest-environment-vue-client': path.resolve(webDir, 'test/client-environment.ts'),
       '@': path.resolve(webDir, 'src'),
       '@shared': path.resolve(rootDir, 'src/shared'),
     },

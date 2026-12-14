@@ -149,7 +149,7 @@ async function confirmDelete() {
           :data-avatar-status="item.status"
         >
           <RouterLink :to="`/a/${encodeURIComponent(item.id)}`" class="thumb-link">
-            <img :src="item.thumbUrl" :alt="item.name" class="thumb" loading="lazy" />
+            <img :src="item.thumbUrl" :alt="item.name" class="thumb" loading="lazy" decoding="async" />
           </RouterLink>
 
           <div class="info">
