@@ -17,7 +17,6 @@ export const en = {
     footerTerms: 'Terms of Service',
     footerPrivacy: 'Privacy Policy',
     footerPlayground: 'Open Playground',
-    footerNote: 'Share and discover interactive character packs for bot-avatar.',
   },
   common: {
     loading: 'Loading…',
@@ -59,7 +58,6 @@ export const en = {
   },
   home: {
     heroTitle: 'Discover interactive avatars',
-    heroSubtitle: 'Browse community-made bot-avatar packs, preview them live, and import into Playground in one click.',
     publishCta: 'Publish an avatar',
     searchPlaceholder: 'Search avatars by name…',
     searchButton: 'Search',
@@ -73,14 +71,13 @@ export const en = {
     allTags: 'All tags',
     filterByAuthor: 'Author: @{author}',
     emptyTitle: 'No avatars found',
-    emptyDesc: 'Try adjusting your search or tag filter, or publish the first avatar to the gallery.',
-    emptyDefaultDesc: 'No avatars have been published yet. Be the first to share one!',
+    emptyDesc: 'Try changing or clearing your filters.',
     errorTitle: 'Could not load avatars',
     likesLabel: '{count} likes',
   },
   detail: {
     backToList: 'All avatars',
-    moveHint: 'Move your pointer across the page — the avatar follows your gaze.',
+    moveHint: 'Move the pointer to guide the avatar’s gaze.',
     actions: {
       blink: 'Blink',
       nod: 'Nod',
@@ -115,7 +112,7 @@ export const en = {
     notFoundTitle: 'Avatar not found',
     notFoundDesc: 'This avatar may have been removed or the link may be incorrect.',
     reportModalTitle: 'Report avatar',
-    reportModalDesc: 'Help keep the gallery safe and respectful. Reports are reviewed by moderators.',
+    reportModalDesc: 'Moderators will review your report.',
     reportReasonLabel: 'Reason',
     reportDetailLabel: 'Additional details (optional)',
     reportDetailPlaceholder: 'Include links, original source, or context that helps moderators review this report…',
@@ -127,9 +124,8 @@ export const en = {
   },
   publish: {
     title: 'Publish an avatar',
-    subtitle: 'Upload a bot-avatar pack (.json) exported from Maker, or send one directly from the Playground.',
+    subtitle: 'Upload a .json pack from Maker or send it from Playground.',
     signInTitle: 'Sign in to publish',
-    signInDesc: 'Sign in with your GitHub account to share avatars in the community gallery.',
     signInWithPending: 'Your pack "{name}" from Maker is saved in this tab and will be ready as soon as you sign in.',
     waitingMaker: 'Waiting for pack from Playground Maker…',
     makerReceived: 'Pack received from Playground Maker.',
@@ -139,7 +135,7 @@ export const en = {
     chooseFile: 'Choose .json file',
     replaceFile: 'Choose another file',
     previewTitle: 'Live preview',
-    previewEmpty: 'Select or drop a valid pack file to preview it here.',
+    previewEmpty: 'Select a valid pack to preview it.',
     previewMoveHint: 'Move your cursor to test gaze tracking.',
     nameLabel: 'Name',
     namePlaceholder: 'Character name (max 40 characters)',
@@ -174,7 +170,6 @@ export const en = {
   },
   edit: {
     title: 'Edit avatar',
-    subtitle: 'Update metadata or upload a new pack JSON to replace the character and refresh its thumbnail.',
     loading: 'Loading avatar…',
     notFound: 'Avatar not found or you do not have access to it.',
     forbidden: 'Only the author can edit this avatar.',
@@ -192,12 +187,11 @@ export const en = {
   },
   me: {
     title: 'My Avatars',
-    subtitle: 'Manage all avatars you have published, including hidden or removed entries.',
+    subtitle: 'Includes hidden and removed avatars.',
     signInTitle: 'Sign in to view your avatars',
-    signInDesc: 'Sign in with GitHub to manage the avatars you have shared.',
     publishNew: 'Publish new avatar',
     emptyTitle: 'You have not published any avatars yet',
-    emptyDesc: 'Export a pack from the bot-avatar Maker and share it with the community.',
+    emptyDesc: 'Export a pack from bot-avatar Maker to publish it here.',
     view: 'View',
     edit: 'Edit',
     delete: 'Delete',
@@ -206,7 +200,6 @@ export const en = {
   },
   admin: {
     title: 'Moderation Queue',
-    subtitle: 'Review community reports, manage avatar visibility, and enforce account bans.',
     forbiddenTitle: '403 — Access Denied',
     forbiddenDesc: 'This page is restricted to gallery administrators.',
     signInRequired: 'Please sign in with an administrator account.',
@@ -216,7 +209,6 @@ export const en = {
     filterDismissed: 'Dismissed',
     filterAll: 'All',
     emptyTitle: 'No reports in this view',
-    emptyDesc: 'Everything looks clean right now.',
     reporter: 'Reported by @{login}',
     author: 'Author: @{login}',
     authorBanned: 'Author banned',
@@ -289,7 +281,6 @@ export const en = {
   },
   notFound: {
     title: '404 — Page Not Found',
-    desc: 'The page you are looking for does not exist.',
   },
 } as const;
 

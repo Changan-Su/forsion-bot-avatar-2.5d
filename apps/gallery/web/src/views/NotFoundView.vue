@@ -7,7 +7,6 @@ import { t } from '@/i18n';
   <div class="container page">
     <div class="empty-state">
       <h1>{{ t('notFound.title') }}</h1>
-      <p>{{ t('notFound.desc') }}</p>
       <UiButton to="/" variant="primary">{{ t('common.backHome') }}</UiButton>
     </div>
   </div>

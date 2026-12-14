@@ -167,10 +167,7 @@ onMounted(() => {
 <template>
   <div class="container page">
     <section class="hero">
-      <div class="hero-copy">
-        <h1>{{ t('home.heroTitle') }}</h1>
-        <p>{{ t('home.heroSubtitle') }}</p>
-      </div>
+      <h1>{{ t('home.heroTitle') }}</h1>
       <UiButton to="/publish" variant="primary" icon="plus" class="hero-cta">
         {{ t('home.publishCta') }}
       </UiButton>
@@ -265,7 +262,7 @@ onMounted(() => {
 
     <section v-else-if="!items.length" class="empty-state">
       <h2>{{ t('home.emptyTitle') }}</h2>
-      <p>{{ hasActiveFilters ? t('home.emptyDesc') : t('home.emptyDefaultDesc') }}</p>
+      <p v-if="hasActiveFilters">{{ t('home.emptyDesc') }}</p>
       <div class="empty-actions">
         <UiButton v-if="hasActiveFilters" variant="secondary" @click="clearFilters">
           {{ t('home.clearFilters') }}
@@ -302,28 +299,18 @@ onMounted(() => {
 .hero {
   display: flex;
   flex-wrap: wrap;
-  align-items: flex-end;
+  align-items: center;
   justify-content: space-between;
   gap: 16px;
   padding-bottom: 6px;
 }
 
-.hero-copy {
-  display: grid;
-  gap: 8px;
-  max-width: 680px;
-}
-
 .hero h1 {
+  max-width: 680px;
   font-size: clamp(24px, 3.6vw, 34px);
   font-weight: 720;
   letter-spacing: -0.025em;
   line-height: 1.2;
-}
-
-.hero p {
-  color: var(--text-2);
-  font-size: 15px;
 }
 
 .controls {

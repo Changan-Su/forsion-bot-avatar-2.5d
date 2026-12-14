@@ -120,7 +120,6 @@ async function confirmDelete() {
 
     <div v-else-if="!isSignedIn" class="empty-state">
       <h2>{{ t('me.signInTitle') }}</h2>
-      <p>{{ t('me.signInDesc') }}</p>
       <UiButton :href="getLoginUrl('/me')" variant="primary" icon="github">{{ t('site.signIn') }}</UiButton>
     </div>
 

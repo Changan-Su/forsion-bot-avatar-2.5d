@@ -8,10 +8,7 @@ import { t } from '@/i18n';
 <template>
   <footer class="site-footer">
     <div class="container footer-inner">
-      <div class="footer-brand">
-        <SiteLogo />
-        <p class="footer-note">{{ t('site.footerNote') }}</p>
-      </div>
+      <SiteLogo />
       <div class="footer-links">
         <RouterLink to="/terms" class="footer-link">{{ t('site.footerTerms') }}</RouterLink>
         <RouterLink to="/privacy" class="footer-link">{{ t('site.footerPrivacy') }}</RouterLink>
@@ -38,16 +35,6 @@ import { t } from '@/i18n';
   align-items: center;
   justify-content: space-between;
   gap: 18px;
-}
-
-.footer-brand {
-  display: grid;
-  gap: 8px;
-}
-
-.footer-note {
-  color: var(--text-2);
-  font-size: 14px;
 }
 
 .footer-links {

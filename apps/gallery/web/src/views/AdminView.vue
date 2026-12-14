@@ -207,10 +207,7 @@ async function confirmUnban() {
 
     <template v-else>
       <header class="page-head">
-        <div>
-          <h1>{{ t('admin.title') }}</h1>
-          <p>{{ t('admin.subtitle') }}</p>
-        </div>
+        <h1>{{ t('admin.title') }}</h1>
 
         <SegmentedControl
           v-model="statusFilter"
@@ -229,7 +226,6 @@ async function confirmUnban() {
 
       <div v-else-if="!reports.length" class="empty-state">
         <h2>{{ t('admin.emptyTitle') }}</h2>
-        <p>{{ t('admin.emptyDesc') }}</p>
       </div>
 
       <template v-else>
@@ -432,7 +428,7 @@ async function confirmUnban() {
 .page-head {
   display: flex;
   flex-wrap: wrap;
-  align-items: flex-end;
+  align-items: center;
   justify-content: space-between;
   gap: 14px;
 }
@@ -441,12 +437,6 @@ async function confirmUnban() {
   font-size: clamp(24px, 3vw, 30px);
   font-weight: 720;
   letter-spacing: -0.02em;
-}
-
-.page-head p {
-  margin-top: 4px;
-  color: var(--text-2);
-  font-size: 14.5px;
 }
 
 .loading-box {

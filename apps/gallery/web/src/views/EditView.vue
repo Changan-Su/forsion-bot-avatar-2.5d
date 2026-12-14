@@ -54,9 +54,7 @@ async function load() {
   } catch (err) {
     if (my !== seq) return;
     detail.value = null;
-    if (err instanceof ApiClientError && (err.status === 404 || err.status === 410)) {
-      loadError.value = t('edit.notFound');
-    } else {
+    if (!(err instanceof ApiClientError) || (err.status !== 404 && err.status !== 410)) {
       loadError.value = (err as Error).message || t('common.unknownError');
     }
   } finally {
@@ -131,7 +129,6 @@ async function submit() {
 
     <header class="page-head">
       <h1>{{ t('edit.title') }}</h1>
-      <p>{{ t('edit.subtitle') }}</p>
     </header>
 
     <div v-if="!authLoaded || loading" class="loading-box">
@@ -262,20 +259,10 @@ async function submit() {
   color: var(--brand-text);
 }
 
-.page-head {
-  display: grid;
-  gap: 6px;
-}
-
 .page-head h1 {
   font-size: clamp(24px, 3vw, 30px);
   font-weight: 720;
   letter-spacing: -0.02em;
-}
-
-.page-head p {
-  color: var(--text-2);
-  font-size: 14.5px;
 }
 
 .loading-box {

@@ -168,7 +168,6 @@ async function submit() {
 
     <div v-else-if="!isSignedIn" class="empty-state">
       <h2>{{ t('publish.signInTitle') }}</h2>
-      <p>{{ t('publish.signInDesc') }}</p>
       <p v-if="makerStatus === 'waiting'" class="alert" role="status">
         {{ t('publish.waitingMaker') }}
       </p>

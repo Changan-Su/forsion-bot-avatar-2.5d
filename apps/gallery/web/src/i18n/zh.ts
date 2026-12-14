@@ -19,7 +19,6 @@ export const zh: Messages = {
     footerTerms: '服务条款',
     footerPrivacy: '隐私政策',
     footerPlayground: '打开 Playground',
-    footerNote: '分享与发现适用于 bot-avatar 的交互式角色包。',
   },
   common: {
     loading: '加载中…',
@@ -61,7 +60,6 @@ export const zh: Messages = {
   },
   home: {
     heroTitle: '发现可交互的角色形象',
-    heroSubtitle: '浏览社区创作的 bot-avatar 角色包，在线实时预览视线跟随效果，并一键导入到 Playground。',
     publishCta: '发布角色',
     searchPlaceholder: '搜索角色名称…',
     searchButton: '搜索',
@@ -75,14 +73,13 @@ export const zh: Messages = {
     allTags: '全部标签',
     filterByAuthor: '作者：@{author}',
     emptyTitle: '没有找到符合条件的角色',
-    emptyDesc: '试试调整搜索关键词或标签筛选，或者发布一个新的角色吧。',
-    emptyDefaultDesc: '社区里还没有角色，来发布第一个吧！',
+    emptyDesc: '试试调整或清除筛选条件。',
     errorTitle: '加载角色列表失败',
     likesLabel: '{count} 次点赞',
   },
   detail: {
     backToList: '返回全部角色',
-    moveHint: '在页面上移动鼠标，角色会跟随你的视线转动。',
+    moveHint: '移动鼠标，角色的视线会跟随指针。',
     actions: {
       blink: '眨眼',
       nod: '点头',
@@ -117,7 +114,7 @@ export const zh: Messages = {
     notFoundTitle: '未找到该角色',
     notFoundDesc: '该角色可能已被删除或下架，或者访问链接有误。',
     reportModalTitle: '举报角色',
-    reportModalDesc: '帮助我们维护友好、合规的社区环境，管理员将尽快审核你的举报。',
+    reportModalDesc: '举报将由管理员审核。',
     reportReasonLabel: '举报原因',
     reportDetailLabel: '补充说明（可选）',
     reportDetailPlaceholder: '可附上原作来源、相关链接或具体说明，方便管理员核实…',
@@ -129,9 +126,8 @@ export const zh: Messages = {
   },
   publish: {
     title: '发布角色',
-    subtitle: '上传由 Maker 导出的 .json 角色包，或直接从 Playground 一键发送过来。',
+    subtitle: '上传 Maker 导出的 .json 角色包，或从 Playground 发送。',
     signInTitle: '登录后即可发布角色',
-    signInDesc: '使用你的 GitHub 账号登录，将角色包分享到社区。',
     signInWithPending: '来自 Maker 的角色包「{name}」已暂存在当前标签页，登录后将自动恢复。',
     waitingMaker: '正在等待 Playground Maker 传入角色包…',
     makerReceived: '已收到来自 Playground Maker 的角色包。',
@@ -141,7 +137,7 @@ export const zh: Messages = {
     chooseFile: '选择 .json 文件',
     replaceFile: '重新选择文件',
     previewTitle: '实时预览',
-    previewEmpty: '选择或拖入有效的角色包文件即可在这里实时预览。',
+    previewEmpty: '选择有效角色包后即可预览。',
     previewMoveHint: '移动鼠标测试角色的视线跟随效果。',
     nameLabel: '角色名称',
     namePlaceholder: '输入角色名称（最多 40 字）',
@@ -176,7 +172,6 @@ export const zh: Messages = {
   },
   edit: {
     title: '编辑角色',
-    subtitle: '修改角色信息，或上传新的角色包 JSON 来替换形象并更新缩略图。',
     loading: '正在加载角色信息…',
     notFound: '未找到该角色或你无权访问。',
     forbidden: '只有作者本人可以编辑这个角色。',
@@ -194,12 +189,11 @@ export const zh: Messages = {
   },
   me: {
     title: '我的角色',
-    subtitle: '查看并管理你发布的全部角色，包括被隐藏或已下架的条目。',
+    subtitle: '包含已隐藏和已下架的角色。',
     signInTitle: '登录后查看你的角色',
-    signInDesc: '使用 GitHub 账号登录以管理你发布过的所有角色。',
     publishNew: '发布新角色',
     emptyTitle: '你还没有发布过角色',
-    emptyDesc: '在 bot-avatar Maker 中制作角色包，导出后即可分享到这里。',
+    emptyDesc: '从 bot-avatar Maker 导出角色包后即可发布。',
     view: '查看',
     edit: '编辑',
     delete: '删除',
@@ -208,7 +202,6 @@ export const zh: Messages = {
   },
   admin: {
     title: '举报管理',
-    subtitle: '审核社区举报记录，管理角色可见状态并对违规账号执行封禁。',
     forbiddenTitle: '403 — 无权访问',
     forbiddenDesc: '仅社区管理员可以访问此管理页面。',
     signInRequired: '请先使用管理员账号登录。',
@@ -218,7 +211,6 @@ export const zh: Messages = {
     filterDismissed: '已忽略',
     filterAll: '全部',
     emptyTitle: '当前筛选下暂无举报记录',
-    emptyDesc: '一切正常，暂无需要处理的举报。',
     reporter: '举报人：@{login}',
     author: '作者：@{login}',
     authorBanned: '作者已封禁',
@@ -291,6 +283,5 @@ export const zh: Messages = {
   },
   notFound: {
     title: '404 — 页面不存在',
-    desc: '你访问的页面不存在或已被移动。',
   },
 };
