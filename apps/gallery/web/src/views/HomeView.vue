@@ -190,7 +190,7 @@ onMounted(() => {
         <UiButton v-if="hasActiveFilters" variant="secondary" @click="clearFilters">
           {{ t('home.clearFilters') }}
         </UiButton>
-        <UiButton to="/publish" variant="primary" icon="plus">
+        <UiButton to="/publish" variant="secondary" icon="plus">
           {{ t('home.publishCta') }}
         </UiButton>
       </div>
