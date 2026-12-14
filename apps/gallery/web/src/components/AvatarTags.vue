@@ -50,8 +50,9 @@ function commitIdentity(field: typeof fields[number], raw: string) {
         <TagSearch
           v-model="draft[field]"
           required
+          hash-prefix
           :label="t(`publish.${field}`)"
-          :placeholder="field === 'sourceTag' ? '#yuru-camp' : '#nadeshiko'"
+          :placeholder="field === 'sourceTag' ? 'yuru-camp' : 'nadeshiko'"
           :exclude="['original']"
           @commit="commitIdentity(field, $event)"
         />

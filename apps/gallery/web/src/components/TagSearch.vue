@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import { Icon } from '@bot-avatar/ui';
 import { useId, watch } from 'vue';
 import { t } from '@/i18n';
 import { useTagSuggestions, type SuggestionSettings } from '@/lib/tag-suggestions';
@@ -6,6 +7,7 @@ import { useTagSuggestions, type SuggestionSettings } from '@/lib/tag-suggestion
 const props = defineProps<SuggestionSettings & {
   label: string;
   placeholder?: string;
+  hashPrefix?: boolean;
   required?: boolean;
   disabled?: boolean;
 }>();
@@ -23,6 +25,7 @@ watch(active, (index) => {
 
 <template>
   <div class="tag-search">
+    <Icon v-if="hashPrefix" name="hash" class="hash-prefix" />
     <input
       v-model="input"
       class="input"
@@ -69,6 +72,17 @@ watch(active, (index) => {
   min-width: 0;
   flex: 1;
 }
+
+.hash-prefix {
+  position: absolute;
+  left: 12px;
+  top: 50%;
+  transform: translateY(-50%);
+  color: var(--text-2);
+  pointer-events: none;
+}
+
+.hash-prefix + .input { padding-left: 34px; }
 
 .suggestions {
   position: absolute;

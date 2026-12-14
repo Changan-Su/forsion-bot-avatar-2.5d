@@ -36,6 +36,16 @@ describe('publish and edit tag fields', () => {
     expect(checkDraft(draft)).toMatchObject({ ok: true, value: { tags: ['yuru-camp', 'rin'] } });
   });
 
+  it('keeps SVG prefixes on just the two fan fields for empty, typed and restored values', async () => {
+    const draft = tagDraft();
+    chooseOrigin(draft, false);
+    for (const modelValue of [draft, { ...draft, sourceTag: 'yu' }, tagDraft(fan)]) {
+      const html = await renderToString(h(AvatarTags, { modelValue }));
+      const prefixed = html.matchAll(/<svg[^>]*hash-prefix[^>]*><path[^>]*><\/svg><input[^>]*placeholder="([^"]+)"/g);
+      expect(Array.from(prefixed, (match) => match[1])).toEqual(['yuru-camp', 'nadeshiko']);
+    }
+  });
+
   it('restores explicit roles, keeps ordinary tags, and distinguishes a role swap from reordering', async () => {
     const draft = tagDraft(fan);
     expect(draft.tags).toEqual(['art', 'pixel']);
@@ -148,6 +158,7 @@ describe('existing tag search', () => {
     const html = await renderToString(createSSRApp(HomeView).use(router));
     expect(list).toHaveBeenCalledWith(expect.objectContaining({ tag: 'rare-tag', q: 'abc' }));
     expect(html).toContain('role="combobox"');
+    expect(html).not.toContain('hash-prefix');
     expect(html).toContain('aria-pressed="true"');
     expect(html).toContain('#rare-tag');
   });
