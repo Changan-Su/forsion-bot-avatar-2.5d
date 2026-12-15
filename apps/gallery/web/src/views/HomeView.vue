@@ -1,18 +1,23 @@
 <script setup lang="ts">
 import { Icon, SegmentedControl, UiButton, UiCard } from '@bot-avatar/ui';
-import { computed, onMounted, ref, watch } from 'vue';
+import { computed, onBeforeUnmount, onMounted, ref, watch } from 'vue';
 import { useRouter } from 'vue-router';
-import type { AvatarSummary, SortOrder } from '@shared/types';
+import type { AvatarListResponse, AvatarSummary, SortOrder } from '@shared/types';
 import { useHomeFilters } from '@/lib/home-filters';
 import TagSearch from '@/components/TagSearch.vue';
 import AvatarCard from '@/components/AvatarCard.vue';
 import { t } from '@/i18n';
 import { api } from '@/lib/api';
 
+const LOADING_DELAY_MS = 200;
+const SKELETON_MIN_MS = 400;
+
 const items = ref<AvatarSummary[]>([]);
 const nextCursor = ref<string | null>(null);
 const loading = ref(true);
+const showSkeleton = ref(false);
 const loadingMore = ref(false);
+const showLoadingMore = ref(false);
 const error = ref('');
 const canObserve = typeof IntersectionObserver === 'function';
 const sentinel = ref<HTMLElement | null>(null);
@@ -35,33 +40,65 @@ const sortModel = computed<SortOrder>({
 });
 
 let loadSeq = 0;
+let skeletonTimer: ReturnType<typeof setTimeout> | undefined;
+let skeletonUntil = 0;
+
+onBeforeUnmount(() => {
+  ++loadSeq;
+  clearTimeout(skeletonTimer);
+});
 
 async function loadAvatars() {
   const seq = ++loadSeq;
+  clearTimeout(skeletonTimer);
   loading.value = true;
   loadingMore.value = false;
   nextCursor.value = null;
   error.value = '';
+  // Keep a visible skeleton and its original deadline across rapid filter changes.
+  if (!items.value.length && !showSkeleton.value) {
+    skeletonTimer = setTimeout(() => {
+      if (seq !== loadSeq) return;
+      showSkeleton.value = true;
+      skeletonUntil = performance.now() + SKELETON_MIN_MS;
+    }, LOADING_DELAY_MS);
+  }
+
+  let result: AvatarListResponse | undefined;
+  let message = '';
   try {
-    const res = await api.listAvatars({
+    result = await api.listAvatars({
       q: queryQ.value || undefined,
       tag: queryTag.value || undefined,
       author: queryAuthor.value || undefined,
       sort: querySort.value,
       limit: 24,
     });
-    if (seq !== loadSeq) return;
-    items.value = res.items;
-    nextCursor.value = res.nextCursor;
   } catch (err) {
-    if (seq !== loadSeq) return;
-    error.value = (err as Error).message || t('common.unknownError');
-    items.value = [];
-    nextCursor.value = null;
-  } finally {
-    if (seq === loadSeq) loading.value = false;
+    message = (err as Error).message || t('common.unknownError');
   }
+  if (seq !== loadSeq) return;
+  clearTimeout(skeletonTimer);
+  const finish = () => {
+    if (seq !== loadSeq) return;
+    items.value = result?.items ?? [];
+    nextCursor.value = result?.nextCursor ?? null;
+    error.value = message;
+    showSkeleton.value = false;
+    loading.value = false;
+  };
+  const remaining = showSkeleton.value ? skeletonUntil - performance.now() : 0;
+  if (remaining > 0) skeletonTimer = setTimeout(finish, remaining);
+  else finish();
 }
+
+// The sentinel must disconnect immediately, even if the indicator never appears.
+watch(loadingMore, (pending, _, onCleanup) => {
+  showLoadingMore.value = false;
+  if (!pending) return;
+  const timer = setTimeout(() => { showLoadingMore.value = true; }, LOADING_DELAY_MS);
+  onCleanup(() => clearTimeout(timer));
+});
 
 async function loadMore() {
   const cursor = nextCursor.value;
@@ -191,23 +228,30 @@ onMounted(() => {
       </button>
     </section>
 
-    <section v-if="loading" class="grid" aria-busy="true">
-      <UiCard v-for="n in 8" :key="n" pad="none" class="skeleton-card">
-        <div class="skeleton-thumb" />
-        <div class="skeleton-meta">
-          <div class="skeleton-line w-70" />
-          <div class="skeleton-line w-45" />
-        </div>
-      </UiCard>
-    </section>
+    <div v-if="showSkeleton || items.length" class="results">
+      <Transition name="results">
+        <section v-if="showSkeleton" class="grid" aria-busy="true">
+          <UiCard v-for="n in 8" :key="n" pad="none" class="skeleton-card">
+            <div class="skeleton-thumb" />
+            <div class="skeleton-meta">
+              <div class="skeleton-line w-70" />
+              <div class="skeleton-line w-45" />
+            </div>
+          </UiCard>
+        </section>
+        <section v-else class="grid" :aria-busy="loading" :inert="loading">
+          <AvatarCard v-for="avatar in items" :key="avatar.id" :avatar="avatar" />
+        </section>
+      </Transition>
+    </div>
 
-    <section v-else-if="error && !items.length" class="empty-state" role="alert">
+    <section v-else-if="!loading && error" class="empty-state" role="alert">
       <h2>{{ t('home.errorTitle') }}</h2>
       <p>{{ error }}</p>
       <UiButton variant="primary" @click="loadAvatars">{{ t('common.retry') }}</UiButton>
     </section>
 
-    <section v-else-if="!items.length" class="empty-state">
+    <section v-else-if="!loading" class="empty-state">
       <h2>{{ t('home.emptyTitle') }}</h2>
       <p v-if="hasActiveFilters">{{ t('home.emptyDesc') }}</p>
       <div class="empty-actions">
@@ -220,18 +264,16 @@ onMounted(() => {
       </div>
     </section>
 
-    <template v-else>
-      <section class="grid">
-        <AvatarCard v-for="avatar in items" :key="avatar.id" :avatar="avatar" />
-      </section>
-
+    <template v-if="items.length">
       <p v-if="error" class="alert alert-error load-more-err" role="alert">{{ error }}</p>
 
       <div v-if="nextCursor" class="pager">
-        <div v-if="loadingMore" class="loading-more" role="status">
-          <span class="spinner" aria-hidden="true" />
-          {{ t('common.loadingMore') }}
-        </div>
+        <template v-if="loadingMore">
+          <div v-if="showLoadingMore" class="loading-more" role="status">
+            <span class="spinner" aria-hidden="true" />
+            {{ t('common.loadingMore') }}
+          </div>
+        </template>
         <UiButton v-else-if="error || !canObserve" variant="secondary" @click="loadMore">
           {{ error ? t('common.retry') : t('common.loadMore') }}
         </UiButton>
@@ -336,10 +378,27 @@ onMounted(() => {
   cursor: pointer;
 }
 
+.results {
+  display: grid;
+}
+
 .grid {
+  grid-area: 1 / 1;
+  align-self: start;
   display: grid;
   grid-template-columns: repeat(auto-fill, minmax(220px, 1fr));
   gap: 18px;
+  transition: opacity 150ms;
+}
+
+.grid[inert] {
+  opacity: 0.6;
+  pointer-events: none;
+}
+
+.results-enter-from,
+.results-leave-to {
+  opacity: 0;
 }
 
 .empty-actions {
@@ -409,6 +468,17 @@ onMounted(() => {
   }
   50% {
     opacity: 1;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .grid {
+    transition: none;
+  }
+  .skeleton-thumb,
+  .skeleton-line,
+  .loading-more .spinner {
+    animation: none;
   }
 }
 

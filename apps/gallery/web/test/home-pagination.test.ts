@@ -12,6 +12,11 @@ import MeView from '@/views/MeView.vue';
 import AdminView from '@/views/AdminView.vue';
 
 vi.mock('@/components/TagSearch.vue', () => ({ default: () => null }));
+// Keep Vue's transition lifecycle without CSS hooks on the in-memory host.
+vi.mock('vue', async (importOriginal) => {
+  const vue = await importOriginal<typeof import('vue')>();
+  return { ...vue, Transition: vue.BaseTransition };
+});
 
 const observers: MockObserver[] = [];
 class MockObserver {
@@ -31,9 +36,19 @@ class MockObserver {
 
 const latest = () => observers.at(-1)!;
 const settle = async () => {
-  await new Promise(resolve => setTimeout(resolve, 0));
+  if (vi.isFakeTimers()) await vi.advanceTimersByTimeAsync(0);
+  else await new Promise(resolve => setTimeout(resolve, 0));
   await nextTick();
 };
+
+function byClass(node: Host, name: string): Host | undefined {
+  if (node.props.class?.split(' ').includes(name)) return node;
+  for (const child of node.children) {
+    const match = byClass(child, name);
+    if (match) return match;
+  }
+}
+
 let unmount: (() => void) | undefined;
 
 async function mount(view: Component = HomeView) {
@@ -73,12 +88,133 @@ afterEach(() => {
   authLoaded.value = false;
   user.value = null;
   setLocale('en');
+  vi.useRealTimers();
   vi.restoreAllMocks();
   vi.unstubAllGlobals();
 });
 
+describe('home loading', () => {
+  beforeEach(() => { vi.useFakeTimers(); });
+
+  it('skips both skeleton and empty state when results arrive before 200ms', async () => {
+    const request = Promise.withResolvers<AvatarListResponse>();
+    vi.spyOn(api, 'listAvatars').mockReturnValue(request.promise);
+    const { root } = await mount();
+    expect(byClass(root, 'grid')).toBeUndefined();
+    await vi.advanceTimersByTimeAsync(199);
+    expect(byClass(root, 'skeleton-card')).toBeUndefined();
+    expect(byClass(root, 'empty-state')).toBeUndefined();
+    request.resolve(page('fast', null));
+    await settle();
+    expect(root.find('img', 'fast')).toBeDefined();
+    expect(vi.getTimerCount()).toBe(0);
+  });
+
+  it('shows the skeleton at 200ms and keeps it for 400ms from its appearance', async () => {
+    const request = Promise.withResolvers<AvatarListResponse>();
+    vi.spyOn(api, 'listAvatars').mockReturnValue(request.promise);
+    const { root } = await mount();
+    await vi.advanceTimersByTimeAsync(199);
+    expect(byClass(root, 'skeleton-card')).toBeUndefined();
+    await vi.advanceTimersByTimeAsync(1);
+    expect(byClass(root, 'skeleton-card')).toBeDefined();
+    await vi.advanceTimersByTimeAsync(100);
+    request.resolve(page('slow', null));
+    await vi.advanceTimersByTimeAsync(299);
+    expect(byClass(root, 'skeleton-card')).toBeDefined();
+    expect(root.find('img', 'slow')).toBeUndefined();
+    await vi.advanceTimersByTimeAsync(1);
+    expect(byClass(root, 'skeleton-card')).toBeUndefined();
+    expect(root.find('img', 'slow')).toBeDefined();
+  });
+
+  it.each(['sort=popular', 'tag=art', 'author=artist', 'q=cat'])(
+    'keeps the same grid busy and inert during a change to %s', async query => {
+      const request = Promise.withResolvers<AvatarListResponse>();
+      vi.spyOn(api, 'listAvatars').mockResolvedValueOnce(page('old', 'a')).mockReturnValueOnce(request.promise);
+      const { root, router } = await mount();
+      const grid = byClass(root, 'grid')!;
+      await router.push('/?' + query);
+      await nextTick();
+      expect(grid.props).toMatchObject({ 'aria-busy': true, inert: true });
+      await vi.advanceTimersByTimeAsync(750);
+      expect(byClass(root, 'grid')).toBe(grid);
+      expect(grid.find('img', 'old')).toBeDefined();
+      expect(byClass(root, 'skeleton-card')).toBeUndefined();
+      request.resolve(page('new', null));
+      await settle();
+      expect(grid.props).toMatchObject({ 'aria-busy': false, inert: false });
+      expect(grid.find('img', 'old')).toBeUndefined();
+      expect(grid.find('img', 'new')).toBeDefined();
+    },
+  );
+
+  it('invalidates both the delay and held results across rapid filter changes', async () => {
+    const first = Promise.withResolvers<AvatarListResponse>();
+    const second = Promise.withResolvers<AvatarListResponse>();
+    const last = Promise.withResolvers<AvatarListResponse>();
+    vi.spyOn(api, 'listAvatars')
+      .mockReturnValueOnce(first.promise).mockReturnValueOnce(second.promise).mockReturnValueOnce(last.promise);
+    const { root, router } = await mount();
+    await vi.advanceTimersByTimeAsync(150);
+    await router.push('/?tag=art');
+    await vi.advanceTimersByTimeAsync(199);
+    expect(byClass(root, 'skeleton-card')).toBeUndefined();
+    await vi.advanceTimersByTimeAsync(1);
+    const skeleton = byClass(root, 'skeleton-card');
+    expect(skeleton).toBeDefined();
+    second.resolve(page('held', 'stale'));
+    await settle();
+    await router.push('/?q=cat');
+    await vi.advanceTimersByTimeAsync(500);
+    expect(byClass(root, 'skeleton-card')).toBe(skeleton);
+    expect(observers).toHaveLength(0);
+    last.resolve(page('latest', null));
+    await settle();
+    expect(root.find('img', 'latest')).toBeDefined();
+    first.resolve(page('obsolete', 'stale'));
+    await settle();
+    expect(root.find('img', 'latest')).toBeDefined();
+    expect(observers).toHaveLength(0);
+  });
+
+  it('shows the error and then an empty state after retry', async () => {
+    vi.spyOn(api, 'listAvatars').mockRejectedValueOnce(new Error('offline'))
+      .mockResolvedValueOnce({ items: [], nextCursor: null });
+    const { root } = await mount();
+    expect(byClass(root, 'empty-state')?.props.role).toBe('alert');
+    expect(root.content).toContain('offline');
+    root.find('button', t('common.retry'))!.props.onClick();
+    await settle();
+    expect(root.content).not.toContain('offline');
+    expect(root.content).toContain(t('home.emptyTitle'));
+  });
+
+  it.each(['delay', 'minimum', 'pagination'])('clears the %s timer on unmount', async phase => {
+    const request = Promise.withResolvers<AvatarListResponse>();
+    const list = vi.spyOn(api, 'listAvatars');
+    if (phase === 'pagination') list.mockResolvedValueOnce(page('first', 'a'));
+    list.mockReturnValue(request.promise);
+    await mount();
+    if (phase === 'minimum') {
+      await vi.advanceTimersByTimeAsync(200);
+      request.resolve(page('held', null));
+    }
+    if (phase === 'pagination') latest().fire();
+    await settle();
+    expect(vi.getTimerCount()).toBe(1);
+    unmount!();
+    unmount = undefined;
+    expect(vi.getTimerCount()).toBe(0);
+    request.resolve(page('late', 'next'));
+    await settle();
+    expect(vi.getTimerCount()).toBe(0);
+  });
+});
+
 describe('home pagination', () => {
   it('prefetches once near the bottom, rechecks a tall viewport and stops at the last page', async () => {
+    vi.useFakeTimers();
     const pending = Promise.withResolvers<AvatarListResponse>();
     const list = vi.spyOn(api, 'listAvatars')
       .mockResolvedValueOnce(page('first', 'a'))
@@ -97,8 +233,11 @@ describe('home pagination', () => {
     first.fire();
     await settle();
     expect(list).toHaveBeenCalledTimes(2);
-    expect(root.content).toContain(t('common.loadingMore'));
     expect(first.disconnect).toHaveBeenCalledOnce();
+    await vi.advanceTimersByTimeAsync(199);
+    expect(root.content).not.toContain(t('common.loadingMore'));
+    await vi.advanceTimersByTimeAsync(1);
+    expect(root.content).toContain(t('common.loadingMore'));
     pending.resolve(page('second', 'b'));
     await settle();
     const second = latest();
@@ -111,6 +250,8 @@ describe('home pagination', () => {
     second.fire();
     expect(list.mock.calls.map(([query]) => query?.cursor)).toEqual([undefined, 'a', 'b']);
     expect(root.content).toContain('last');
+    expect(root.content).not.toContain(t('common.loadingMore'));
+    expect(vi.getTimerCount()).toBe(0);
     expect(observers).toHaveLength(2);
   });
 
