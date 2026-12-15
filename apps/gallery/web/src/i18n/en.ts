@@ -170,6 +170,7 @@ export const en = {
   },
   edit: {
     title: 'Edit avatar',
+    signInTitle: 'Sign in to edit',
     loading: 'Loading avatar…',
     notFound: 'Avatar not found or you do not have access to it.',
     forbidden: 'Only the author can edit this avatar.',

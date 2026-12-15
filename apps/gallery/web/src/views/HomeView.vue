@@ -27,6 +27,12 @@ const {
   updateQuery, submitSearch, selectTag, selectSort, clearFilters,
 } = useHomeFilters(useRouter());
 
+// Hide the hero publish CTA when the unfiltered catalog is empty so the empty
+// state does not show two identical publish buttons.
+const showHeroCta = computed(
+  () => loading.value || !!error.value || items.value.length > 0 || hasActiveFilters.value,
+);
+
 const sortOptions = computed<{ value: SortOrder; label: string }[]>(() => [
   { value: 'new', label: t('home.sortNew') },
   { value: 'popular', label: t('home.sortPopular') },
@@ -159,7 +165,7 @@ onMounted(() => {
   <div class="container page">
     <section class="hero">
       <h1>{{ t('home.heroTitle') }}</h1>
-      <UiButton to="/publish" variant="primary" icon="plus" class="hero-cta">
+      <UiButton v-if="showHeroCta" to="/publish" variant="primary" icon="plus" class="hero-cta">
         {{ t('home.publishCta') }}
       </UiButton>
     </section>
@@ -266,7 +272,7 @@ onMounted(() => {
         <UiButton v-if="hasActiveFilters" variant="secondary" @click="clearFilters">
           {{ t('home.clearFilters') }}
         </UiButton>
-        <UiButton to="/publish" variant="secondary" icon="plus">
+        <UiButton v-else to="/publish" variant="secondary" icon="plus">
           {{ t('home.publishCta') }}
         </UiButton>
       </div>

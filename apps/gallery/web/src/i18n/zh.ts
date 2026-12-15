@@ -172,6 +172,7 @@ export const zh: Messages = {
   },
   edit: {
     title: '编辑角色',
+    signInTitle: '登录后即可编辑角色',
     loading: '正在加载角色信息…',
     notFound: '未找到该角色或你无权访问。',
     forbidden: '只有作者本人可以编辑这个角色。',

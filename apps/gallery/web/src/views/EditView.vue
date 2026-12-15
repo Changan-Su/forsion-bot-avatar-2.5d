@@ -137,7 +137,7 @@ async function submit() {
     </div>
 
     <div v-else-if="!isSignedIn" class="empty-state">
-      <h2>{{ t('publish.signInTitle') }}</h2>
+      <h2>{{ t('edit.signInTitle') }}</h2>
       <p>{{ t('edit.forbidden') }}</p>
       <UiButton :href="getLoginUrl(route.fullPath)" variant="primary" icon="github">
         {{ t('site.signIn') }}

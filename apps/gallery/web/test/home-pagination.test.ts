@@ -10,6 +10,7 @@ import { authLoaded, user } from '@/stores/auth';
 import HomeView from '@/views/HomeView.vue';
 import MeView from '@/views/MeView.vue';
 import AdminView from '@/views/AdminView.vue';
+import EditView from '@/views/EditView.vue';
 
 vi.mock('@/components/TagSearch.vue', () => ({ default: () => null }));
 // Keep Vue's transition lifecycle without CSS hooks on the in-memory host.
@@ -40,6 +41,12 @@ const settle = async () => {
   else await new Promise(resolve => setTimeout(resolve, 0));
   await nextTick();
 };
+
+function byTag(node: Host, tag: string, out: Host[] = []): Host[] {
+  if (node.tag === tag) out.push(node);
+  for (const child of node.children) byTag(child, tag, out);
+  return out;
+}
 
 function byClass(node: Host, name: string): Host | undefined {
   if (node.props.class?.split(' ').includes(name)) return node;
@@ -388,5 +395,71 @@ describe('manual pagination', () => {
     root.find('button', t('common.loadMore'))!.props.onClick();
     await settle();
     expect(list).toHaveBeenLastCalledWith('open', 'next', 50);
+  });
+});
+
+describe('empty state publishing actions', () => {
+  it('shows only clear filters in the filtered-empty home state', async () => {
+    vi.spyOn(api, 'listAvatars').mockResolvedValue({ items: [], nextCursor: null });
+    const { root, router } = await mount();
+    await router.push('/?tag=art');
+    await settle();
+    const empty = byClass(root, 'empty-state')!;
+    const buttons = byTag(empty, 'button');
+    expect(buttons).toHaveLength(1);
+    expect(buttons[0].content).toContain(t('home.clearFilters'));
+    expect(byClass(root, 'hero-cta')).toBeDefined();
+    expect(byClass(root, 'clear-filters-btn')).toBeDefined();
+  });
+
+  it('shows a single publish action when the unfiltered catalog is empty', async () => {
+    vi.spyOn(api, 'listAvatars').mockResolvedValue({ items: [], nextCursor: null });
+    const { root } = await mount();
+    const empty = byClass(root, 'empty-state')!;
+    expect(byTag(empty, 'button')).toHaveLength(0);
+    expect(byTag(empty, 'a').map(a => a.content.trim())).toEqual([t('home.publishCta')]);
+    expect(byClass(root, 'hero-cta')).toBeUndefined();
+    expect(byTag(root, 'a').filter(a => a.content.includes(t('home.publishCta')))).toHaveLength(1);
+  });
+
+  it('keeps the hero publish action when the catalog has avatars', async () => {
+    vi.spyOn(api, 'listAvatars').mockResolvedValue(page('first', null));
+    const { root } = await mount();
+    expect(byClass(root, 'hero-cta')).toBeDefined();
+    expect(byClass(root, 'empty-state')).toBeUndefined();
+  });
+
+  it('shows only the empty-state publish action on an empty My Avatars list', async () => {
+    authLoaded.value = true;
+    user.value = { login: 'artist', avatarUrl: null, isAdmin: false, banned: false, bannedAt: null, banReason: null };
+    vi.spyOn(api, 'listMyAvatars').mockResolvedValue({ items: [], nextCursor: null });
+    const { root } = await mount(MeView);
+    expect(byClass(root, 'page-head')?.find('a', t('me.publishNew'))).toBeUndefined();
+    const empty = byClass(root, 'empty-state')!;
+    expect(byTag(empty, 'a').map(a => a.content.trim())).toEqual([t('me.publishNew')]);
+    expect(byTag(root, 'a').filter(a => a.content.includes(t('me.publishNew')))).toHaveLength(1);
+  });
+
+  it('keeps the header publish action on a populated My Avatars list', async () => {
+    authLoaded.value = true;
+    user.value = { login: 'artist', avatarUrl: null, isAdmin: false, banned: false, bannedAt: null, banReason: null };
+    vi.spyOn(api, 'listMyAvatars').mockResolvedValue(page('first', null));
+    const { root } = await mount(MeView);
+    expect(byClass(root, 'page-head')?.find('a', t('me.publishNew'))).toBeDefined();
+    expect(byClass(root, 'empty-state')).toBeUndefined();
+  });
+
+  it.each([
+    ['en', 'Sign in to edit'],
+    ['zh', '登录后即可编辑角色'],
+  ] as const)('uses the edit sign-in title when signed out (%s)', async (lang, expected) => {
+    setLocale(lang);
+    authLoaded.value = true;
+    user.value = null;
+    vi.spyOn(api, 'getAvatar').mockRejectedValue(new Error('unused'));
+    const { root } = await mount(EditView);
+    expect(t('edit.signInTitle')).toBe(expected);
+    expect(t('publish.signInTitle')).not.toBe(expected);
+    expect(root.content).toContain(expected);
   });
 });

@@ -100,7 +100,7 @@ async function confirmDelete() {
         <h1>{{ t('me.title') }}</h1>
         <p>{{ t('me.subtitle') }}</p>
       </div>
-      <UiButton v-if="isSignedIn && !isBanned" to="/publish" variant="primary" icon="plus">
+      <UiButton v-if="isSignedIn && !isBanned && items.length" to="/publish" variant="primary" icon="plus">
         {{ t('me.publishNew') }}
       </UiButton>
     </header>
