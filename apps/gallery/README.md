@@ -226,6 +226,10 @@ pnpm provision --deploy            # 开通后构建 dist，再确认部署
 
 ## 安全与审核设计
 
+### 静态页面响应头
+
+Workers 静态资源直接提供首页和 SPA 回退页，因此用 `web/public/_headers` 统一设置 CSP、Referrer-Policy 和 nosniff，`/api/*` 仍由 Worker 单独设置响应头。修改 `web/index.html` 的内联主题脚本后需同步更新 CSP 的 SHA-256，`test/spa.test.ts` 会核对构建结果。内联样式用于组件动态样式和 `bot-avatar` 的 Shadow DOM。页面禁止被嵌入，保留跨源弹窗的 `window.opener` 供 Playground 传递角色包，勿启用隔离两站的 COOP。HSTS 在 Cloudflare 边缘配置。
+
 ### 限流与发布配额
 
 所有高成本写操作均通过 D1 `rate_limits` 表执行固定窗口限流，超限返回 `429 rate_limited` 与 `Retry-After` 头：
