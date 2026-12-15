@@ -12,7 +12,7 @@ This is a pnpm workspace.
 | `packages/maker` | `@bot-avatar/maker` | Layer splitting (layered SVG or two pictures to an avatar pack), the prompts, and storage for saved avatars |
 | `packages/ui` | `@bot-avatar/ui` *(private)* | Internal design tokens, base styles, theme composable, icons, and shared Vue UI components used by Playground and Gallery |
 | `apps/playground` | none | The site: Vite + Vue 3 + TS, with the Home, Docs and Maker pages |
-| `apps/gallery` | `bot-avatar-gallery` *(private)* | Community gallery: Cloudflare Workers + Hono + D1 API and the Vue 3 SPA in `apps/gallery/web` |
+| `apps/gallery` | `bot-avatar-gallery` *(private)* | Community gallery ([gallery.bot-avatar.com](https://gallery.bot-avatar.com)): Cloudflare Workers + Hono + D1 API and the Vue 3 SPA in `apps/gallery/web` |
 | `tools/` | none | Asset preparation scripts and check pages |
 | `assets/` | none | Rin's layers and the generated source pictures |
 
@@ -31,7 +31,7 @@ pnpm typecheck        # @bot-avatar/ui, playground, and gallery (Worker + web)
 
 The site is made of ES modules, so open it over http (`pnpm dev` or `vite preview`), not by double-clicking a `file://` page. The check pages in `tools/` are plain scripts and can be opened from `file://`.
 
-The playground talks to the community gallery (`apps/gallery`) for *Publish to the gallery* and `#/import?pack=…`. Its address is `VITE_GALLERY_ORIGIN`, read at build time (`VITE_GALLERY_ORIGIN=http://127.0.0.1:8787 pnpm dev`); the default is a placeholder until the gallery is deployed. A dev server also accepts packs from a local gallery on `http://localhost:8787` / `http://127.0.0.1:8787` (`pnpm dev:gallery`). The playground bridge code is in `apps/playground/src/lib/gallery.ts`; see [Importing from the gallery](maker.md#importing-from-the-gallery) and `apps/gallery/README.md` for D1 migrations, `ADMIN_GITHUB_IDS`, and Workers deployment.
+The playground ([bot-avatar.com](https://bot-avatar.com)) talks to the community gallery (`apps/gallery`, live at [gallery.bot-avatar.com](https://gallery.bot-avatar.com)) for *Publish to the gallery* and `#/import?pack=…`. The gallery origin defaults to `https://gallery.bot-avatar.com` and can be overridden at build time with `VITE_GALLERY_ORIGIN` (for example `VITE_GALLERY_ORIGIN=http://127.0.0.1:8787 pnpm dev`). A dev server also accepts packs from a local gallery on `http://localhost:8787` / `http://127.0.0.1:8787`. To develop the gallery locally, start the Worker and D1 via `pnpm dev:gallery` (and optionally `pnpm dev:gallery:web` for Vite HMR); see `apps/gallery/README.md` for local `.dev.vars` setup, D1 migrations, `DEV_LOGIN` / OAuth, `ADMIN_GITHUB_IDS`, and Workers deployment. The playground bridge code is in `apps/playground/src/lib/gallery.ts`; see also [Importing from the gallery](maker.md#importing-from-the-gallery).
 
 ## Regenerating Rin's assets
 

@@ -4,7 +4,7 @@ English | [简体中文](README.zh-CN.md)
 
 A small web component that draws a flat character head and makes it turn toward your cursor, as if it were 3D. It is a re-creation of the head-turning bot avatar in the Grok / X chat list. It ships with a built-in avatar (Rin), and you can make one from any character of your own.
 
-> **Live Demo:** [**bot-avatar.com**](https://bot-avatar.com) · [Avatar Maker](https://bot-avatar.com/#/maker) · [Docs](https://bot-avatar.com/#/docs)
+> **Live Demo:** [**bot-avatar.com**](https://bot-avatar.com) · [Avatar Maker](https://bot-avatar.com/#/maker) · [Gallery](https://gallery.bot-avatar.com) · [Docs](https://bot-avatar.com/#/docs)
 
 [![Rin and Nadeshiko turning toward the cursor](docs/images/hero.png)](https://bot-avatar.com)
 
@@ -61,7 +61,7 @@ More in [Getting started](docs/en/getting-started.md).
 
 Open the [online Maker](https://bot-avatar.com/#/maker) (or run `pnpm dev` locally), and copy the two prompts. Give them, in one chat, to an image model (Gemini works well) together with a picture of your character. Drop the two resulting pictures into the page, click Build avatar, tweak the sliders, then save the avatar or download the `.json`. If the split bangs come out with holes, or a lock longer than drawn, an optional third prompt has the model recolor the front hair; put that picture into the third box and build again. Details are in [Making your own avatar](docs/en/maker.md).
 
-To share an avatar, *Publish to the gallery* hands its pack to the community gallery's publish page. Avatars on the gallery come back through `https://bot-avatar.com/#/import?pack=<pack URL>`, which previews one and saves it to your browser on a click (see [Importing from the gallery](docs/en/maker.md#importing-from-the-gallery)).
+To share an avatar, *Publish to the gallery* hands its pack to the [community gallery](https://gallery.bot-avatar.com)'s publish page. Avatars on the gallery come back through `https://bot-avatar.com/#/import?pack=<pack URL>`, which previews one and saves it to your browser on a click (see [Saving and exporting](docs/en/maker.md#saving-and-exporting) and [Importing from the gallery](docs/en/maker.md#importing-from-the-gallery)).
 
 ## Documentation
 
@@ -87,7 +87,7 @@ pnpm test:gallery     # gallery Worker, D1, SPA, and web tests
 pnpm typecheck        # @bot-avatar/ui, playground, and gallery
 ```
 
-This monorepo includes the publishable packages (`packages/core`, `packages/vue`, `packages/react`, `packages/maker`), the private shared UI package (`packages/ui`), the Playground (`apps/playground`), and the community Gallery (`apps/gallery`, see [apps/gallery/README.md](apps/gallery/README.md)). The community gallery's address comes from `VITE_GALLERY_ORIGIN` at build time (`VITE_GALLERY_ORIGIN=https://<gallery> pnpm build`); until the gallery is live the default is a placeholder.
+This monorepo includes the publishable packages (`packages/core`, `packages/vue`, `packages/react`, `packages/maker`), the private shared UI package (`packages/ui`), the Playground (`apps/playground`), and the community Gallery (`apps/gallery`, live at [gallery.bot-avatar.com](https://gallery.bot-avatar.com); see [apps/gallery/README.md](apps/gallery/README.md)). The Playground's gallery origin defaults to `https://gallery.bot-avatar.com` and can be overridden with `VITE_GALLERY_ORIGIN` at build time (`VITE_GALLERY_ORIGIN=https://gallery.bot-avatar.com pnpm build`).
 
 ## License
 

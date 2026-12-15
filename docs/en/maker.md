@@ -84,7 +84,7 @@ Eyes of two colors (heterochromia, each eye one solid color) are recognized: the
 
 - **Save.** The avatar is stored in this browser (IndexedDB), together with your pictures (two, or three if you added the third), the slider values and any hand-picked skin or eye color, so you can reopen it and keep editing. It shows up in the Home page's demo list, where you can click it to put it on the big avatar.
 - **Back up all.** Under *Saved avatars*, this downloads one backup file with every saved avatar and its pictures. *Import* takes it back, in this browser or another one, and the avatars stay editable. Clearing site data deletes saved avatars, so keep a backup. If you saved avatars on an old address (`bot-avatar.jaciezyt.com` or `bot-avatar.zzzz.yt`), *Bring them over* on bot-avatar.com copies them across.
-- **Publish to the gallery.** Next to *Download .json* (and on each saved avatar) there is *Publish to the gallery*. It opens the community gallery's publish page in a new tab and hands it the same pack *Download .json* gives. Nothing goes public from here: you sign in on the gallery, fill in a name, description and tags, accept its rules, and publish there. If the browser blocks the new tab, allow pop-ups and click again; if the gallery doesn't answer within a minute, download the `.json` and upload it on the gallery by hand.
+- **Publish to the gallery.** Next to *Download .json* (and on each saved avatar) there is *Publish to the gallery*. It opens the [community gallery](https://gallery.bot-avatar.com)'s publish page in a new tab and hands it the same pack *Download .json* gives. Nothing goes public from here: you sign in with GitHub on the gallery, fill in a name, an optional description and tags, declare the character's origin—either choose **Original** or fill in both a **Source work tag** and a **Character name tag** (fan works must credit the original work)—and publish there. Publishing confirms that you have the right to share the pack and agree to the gallery's [Terms of Service](https://gallery.bot-avatar.com/terms) (`/terms`) and [Privacy Policy](https://gallery.bot-avatar.com/privacy) (`/privacy`). If the browser blocks the new tab, allow pop-ups and click again; if the gallery doesn't answer within a minute, download the `.json` and upload it manually on [gallery.bot-avatar.com/publish](https://gallery.bot-avatar.com/publish).
 - **Export.** Download the `.json` and use it anywhere. The pack is the whole avatar in one file:
 
 ```html
@@ -96,18 +96,18 @@ Eyes of two colors (heterochromia, each eye one solid color) are recognized: the
 
 ## Importing from the gallery
 
-An avatar's page on the gallery has *Import to the Playground*. It opens this site at
+An avatar's page on the [community gallery](https://gallery.bot-avatar.com) has *Import to the Playground*. It opens this site at
 
 ```
 https://bot-avatar.com/#/import?pack=<the pack's URL, percent-encoded>
 ```
 
-for example `#/import?pack=https%3A%2F%2F<gallery>%2Fapi%2Favatars%2F<id>%2Fpack`. The page loads the pack, shows it and where it came from, and saves it to this browser only when you click *Save to my avatars*; it then shows up in the Home page's demo list like any saved avatar.
+for example `#/import?pack=https%3A%2F%2Fgallery.bot-avatar.com%2Fapi%2Favatars%2F<id>%2Fpack`. The page loads the pack, shows it and where it came from, and saves it to this browser only when you click *Save to my avatars*; it then shows up in the Home page's demo list like any saved avatar.
 
 - Only packs on the gallery's address are loaded. Any other URL is refused, so the page can't be used to fetch arbitrary files. The pack must be a valid `bot-avatar-pack` (version 1, with a rig and a face layer), at most 1 MB, and every layer must be an inline WebP, PNG or JPEG data URL.
 - A gallery pack has only the finished layers, not the source pictures, so it can't be split again. Under *Saved avatars* it is marked *From the gallery* and has *Download .json* instead of *Edit*.
 - Importing the same gallery avatar again says so and offers to replace the one you have or save a copy.
-- The gallery's address is set when the site is built: `VITE_GALLERY_ORIGIN=https://<gallery> pnpm build` (the default is a placeholder until the gallery goes live). The dev server (`pnpm dev`) also accepts a gallery running locally on `http://localhost:8787` or `http://127.0.0.1:8787` (`wrangler dev`).
+- The gallery's address defaults to `https://gallery.bot-avatar.com` and can be overridden when the site is built: `VITE_GALLERY_ORIGIN=https://gallery.bot-avatar.com pnpm build`. The dev server (`pnpm dev`) also accepts a gallery running locally on `http://localhost:8787` or `http://127.0.0.1:8787` (`wrangler dev`).
 
 ## Pack format
 

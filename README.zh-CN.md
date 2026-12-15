@@ -4,7 +4,7 @@
 
 一个小巧的 Web 组件：把一张平面的角色头像画成「伪 3D」，让它跟着鼠标转头。效果复刻自 Grok / X 对话列表里的 Bot 头像。自带 Rin 的头像，也可以用任何角色做一个自己的。
 
-> **在线体验：** [**bot-avatar.com**](https://bot-avatar.com) · [在线制作头像](https://bot-avatar.com/#/maker) · [文档](https://bot-avatar.com/#/docs)
+> **在线体验：** [**bot-avatar.com**](https://bot-avatar.com) · [在线制作头像](https://bot-avatar.com/#/maker) · [角色社区](https://gallery.bot-avatar.com) · [文档](https://bot-avatar.com/#/docs)
 
 [![Rin and Nadeshiko turning toward the cursor](docs/images/hero.png)](https://bot-avatar.com)
 
@@ -61,7 +61,7 @@ export default () => <BotAvatar pack={mika} track="page" style={{ width: 200 }} 
 
 打开[在线制作头像](https://bot-avatar.com/#/maker)页（或本地运行 `pnpm dev`），复制里面的两条提示词，在同一个对话里连同角色图片一起发给能画图的 AI（推荐 Gemini）。把得到的两张图拖进页面，点「生成头像」，用滑块微调，然后保存，或者下载 `.json`。如果拆出来的前发有洞，或者龙须多出一截，可以再用可选的第三条提示词让它把前发改色，把这张图放进第三个格子，再生成一次。详细步骤见[制作自己的头像](docs/zh/maker.md)。
 
-想分享头像的话，点「发布到社区」会把头像包交给社区的发布页。社区里的头像可以通过 `https://bot-avatar.com/#/import?pack=<头像包地址>` 导回来：先预览，点一下才会存进你的浏览器（见[从社区导入](docs/zh/maker.md#从社区导入)）。
+想分享头像的话，点「发布到社区」会把头像包交给[角色社区](https://gallery.bot-avatar.com)的发布页。社区里的头像可以通过 `https://bot-avatar.com/#/import?pack=<头像包地址>` 导回来：先预览，点一下才会存进你的浏览器（见[保存和导出](docs/zh/maker.md#保存和导出)与[从社区导入](docs/zh/maker.md#从社区导入)）。
 
 ## 文档
 
@@ -87,7 +87,7 @@ pnpm test:gallery     # 运行社区 Worker、D1、SPA 与前端测试
 pnpm typecheck        # 检查 @bot-avatar/ui、playground 和 gallery
 ```
 
-本 monorepo 包含可发布核心包（`packages/core`、`packages/vue`、`packages/react`、`packages/maker`）、内部共享 UI 包（`packages/ui`）、Playground（`apps/playground`）以及社区画廊应用（`apps/gallery`，详见 [apps/gallery/README.md](apps/gallery/README.md)）。社区的地址在构建时由 `VITE_GALLERY_ORIGIN` 指定（`VITE_GALLERY_ORIGIN=https://<社区地址> pnpm build`）；社区上线前默认值只是占位。
+本 monorepo 包含可发布核心包（`packages/core`、`packages/vue`、`packages/react`、`packages/maker`）、内部共享 UI 包（`packages/ui`）、Playground（`apps/playground`）以及社区画廊应用（`apps/gallery`，正式站点为 [gallery.bot-avatar.com](https://gallery.bot-avatar.com)，详见 [apps/gallery/README.md](apps/gallery/README.md)）。Playground 连接的社区地址默认指向 `https://gallery.bot-avatar.com`，构建时可通过 `VITE_GALLERY_ORIGIN` 覆盖（`VITE_GALLERY_ORIGIN=https://gallery.bot-avatar.com pnpm build`）。
 
 ## 开源协议
 

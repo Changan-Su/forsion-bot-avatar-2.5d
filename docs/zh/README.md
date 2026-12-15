@@ -1,9 +1,11 @@
 # bot-avatar 文档
 
+在线站点：[Playground](https://bot-avatar.com) · [在线制作头像](https://bot-avatar.com/#/maker) · [角色社区](https://gallery.bot-avatar.com)
+
 - [快速开始](getting-started.md)：安装、Vue、React、纯 HTML、尺寸、SSR。
 - [API](api.md)：属性、事件、方法和 TypeScript 类型。
 - [表情和动作](expressions.md)：`play()`、`expression` 和自定义动作。
-- [制作自己的头像](maker.md)：制作页、提示词、滑块和头像包格式。
+- [制作自己的头像](maker.md)：制作页、提示词、滑块、头像包格式，以及发布到[角色社区](https://gallery.bot-avatar.com)和从社区导入。
 - [移植与运行时](ports.md)：社区维护的原生运行时与其他框架封装。
 - [原理](how-it-works.md)：2.5D 是怎么一层一层做出来的。
 - [调参手册](rig.md)：全部 rig 参数。
