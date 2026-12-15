@@ -59,7 +59,7 @@ export const zh: Messages = {
     },
   },
   home: {
-    heroTitle: '发现可交互的角色形象',
+    heroTitle: '发现角色',
     publishCta: '发布角色',
     searchPlaceholder: '搜索角色或 #标签',
     clearSearch: '清除搜索',

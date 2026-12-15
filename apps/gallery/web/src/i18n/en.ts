@@ -57,7 +57,7 @@ export const en = {
     },
   },
   home: {
-    heroTitle: 'Discover interactive avatars',
+    heroTitle: 'Discover avatars',
     publishCta: 'Publish an avatar',
     searchPlaceholder: 'Search avatars or #tags',
     clearSearch: 'Clear search',
