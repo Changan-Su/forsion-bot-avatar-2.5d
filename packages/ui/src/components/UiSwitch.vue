@@ -17,11 +17,11 @@ const model = defineModel<boolean>({ required: true });
 input { position: absolute; opacity: 0; width: 1px; height: 1px; }
 .track {
   position: relative; width: 34px; height: 20px; border-radius: 999px; background: var(--surface-3);
-  border: 1px solid var(--border-strong); transition: background-color 0.18s, border-color 0.18s;
+  border: 1px solid var(--border-strong); transition: background-color var(--dur-base), border-color var(--dur-base);
 }
 .thumb {
   position: absolute; top: 2px; left: 2px; width: 14px; height: 14px; border-radius: 50%; background: #fff;
-  box-shadow: 0 1px 2px rgba(0, 0, 0, 0.25); transition: transform 0.18s var(--ease);
+  box-shadow: 0 1px 2px rgba(0, 0, 0, 0.25); transition: transform var(--dur-base) var(--ease-out);
 }
 input:checked + .track { background: var(--brand); border-color: var(--brand); }
 input:checked + .track .thumb { transform: translateX(14px); }

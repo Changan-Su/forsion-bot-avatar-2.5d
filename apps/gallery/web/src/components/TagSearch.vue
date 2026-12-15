@@ -19,6 +19,11 @@ const { options, active, open, composing, empty, caret, commit, clearSearch, onK
   input, props, (value) => emit('commit', value), (query, tag) => emit('search', query, tag),
 );
 
+function disableSuggestions(el: Element) {
+  el.setAttribute('inert', '');
+  el.setAttribute('aria-hidden', 'true');
+}
+
 function trackCaret() {
   if (props.avatarSearch) caret.value = field.value?.selectionStart ?? undefined;
 }
@@ -56,33 +61,37 @@ watch(active, (index) => {
       @keydown="onKeydown"
       @blur="commit()"
     />
-    <button
-      v-if="avatarSearch && input"
-      type="button"
-      class="clear-search"
-      :aria-label="t('home.clearSearch')"
-      @mousedown.prevent
-      @click="clearSearch(field)"
-    >
-      <Icon name="x" :size="16" />
-    </button>
-    <div v-if="options.length" :id="listId" role="listbox" class="suggestions">
-      <div
-        v-for="({ tag, count }, index) in options"
-        :id="`${listId}-${index}`"
-        :key="tag"
-        role="option"
-        :aria-selected="active === index"
+    <Transition name="notice">
+      <button
+        v-if="avatarSearch && input"
+        type="button"
+        class="clear-search"
+        :aria-label="t('home.clearSearch')"
         @mousedown.prevent
-        @click="commit(tag)"
+        @click="clearSearch(field)"
       >
-        <span>#{{ tag }}</span>
-        <small>{{ t('home.tagCount', { count }) }}</small>
+        <Icon name="x" :size="16" />
+      </button>
+    </Transition>
+    <Transition name="popover" @before-leave="disableSuggestions">
+      <div v-if="options.length" :id="listId" role="listbox" class="suggestions">
+        <div
+          v-for="({ tag, count }, index) in options"
+          :id="`${listId}-${index}`"
+          :key="tag"
+          role="option"
+          :aria-selected="active === index"
+          @mousedown.prevent
+          @click="commit(tag)"
+        >
+          <span>#{{ tag }}</span>
+          <small>{{ t('home.tagCount', { count }) }}</small>
+        </div>
       </div>
-    </div>
-    <div v-else-if="avatarSearch && empty" class="suggestions no-match" role="status">
-      {{ t('home.noMatchingTags') }}
-    </div>
+      <div v-else-if="avatarSearch && empty" class="suggestions no-match" role="status">
+        {{ t('home.noMatchingTags') }}
+      </div>
+    </Transition>
   </div>
 </template>
 
@@ -109,7 +118,8 @@ watch(active, (index) => {
   position: absolute;
   top: 50%;
   right: 4px;
-  transform: translateY(-50%);
+  translate: 0 -50%;
+  transition: var(--control-transition);
   display: grid;
   place-items: center;
   width: 30px;
@@ -121,11 +131,13 @@ watch(active, (index) => {
   background: transparent;
   cursor: pointer;
 }
-.clear-search:hover { color: var(--text); background: var(--surface-2); }
+.clear-search:active { transform: scale(0.94); }
+.clear-search:is(:hover, :focus-visible) { color: var(--text); background: var(--surface-2); }
 
 .suggestions {
   position: absolute;
   z-index: 10;
+  transform-origin: top left;
   inset: calc(100% + 4px) 0 auto;
   max-height: 230px;
   overflow-y: auto;
@@ -145,7 +157,8 @@ watch(active, (index) => {
   overflow-wrap: anywhere;
 }
 
-[role='option'] { cursor: pointer; }
+[role='option'] { cursor: pointer; transition: var(--control-transition); }
+[role='option']:active { transform: scale(0.99); }
 [role='option']:hover, [aria-selected='true'] {
   background: var(--brand-soft);
   color: var(--brand-text);

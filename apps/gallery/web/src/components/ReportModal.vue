@@ -41,7 +41,11 @@ async function submit() {
 </script>
 
 <template>
-  <div class="modal-backdrop" role="dialog" aria-modal="true" @click.self="!submitting && emit('close')">
+  <div
+    class="modal-backdrop" role="dialog" aria-modal="true"
+    @click.self="!submitting && emit('close')"
+    @keydown.esc.stop="!$event.isComposing && !submitting && emit('close')"
+  >
     <div class="modal-panel">
       <div class="head">
         <h2>{{ t('detail.reportModalTitle') }}</h2>
@@ -77,7 +81,9 @@ async function submit() {
           <span class="counter">{{ [...detail].length }} / {{ REPORT_DETAIL_MAX }}</span>
         </label>
 
-        <p v-if="error" class="alert alert-error" role="alert">{{ error }}</p>
+        <Transition name="notice">
+          <p v-if="error" class="alert alert-error" role="alert">{{ error }}</p>
+        </Transition>
 
         <div class="actions">
           <UiButton variant="secondary" :disabled="submitting" @click="emit('close')">

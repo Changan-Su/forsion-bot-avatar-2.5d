@@ -55,7 +55,7 @@ const iconSize = computed(() => (props.size === 'sm' ? 14 : props.size === 'lg' 
   height: var(--h); padding: 0 14px; border-radius: var(--radius-sm);
   font: inherit; font-size: 14px; font-weight: 550; line-height: 1; white-space: nowrap;
   border: 1px solid transparent; cursor: pointer; user-select: none;
-  transition: background-color 0.15s, border-color 0.15s, color 0.15s, box-shadow 0.15s, transform 0.1s;
+  transition: var(--control-transition);
 }
 .btn:active:not(:disabled) { transform: translateY(0.5px); }
 .btn:disabled { opacity: 0.45; cursor: not-allowed; }
@@ -80,6 +80,7 @@ const iconSize = computed(() => (props.size === 'sm' ? 14 : props.size === 'lg' 
 }
 .danger-solid:hover:not(:disabled) { background: var(--danger-solid-hover, color-mix(in srgb, var(--danger) 88%, #000)); }
 .pressed, .pressed:hover { background: var(--brand-soft) !important; color: var(--brand-text) !important; border-color: var(--brand-line) !important; }
-.right { margin-left: -1px; transition: transform 0.15s; }
+.right { margin-left: -1px; transition: transform var(--dur-fast) var(--ease-out); }
+.btn:focus-visible { box-shadow: 0 0 0 4px var(--brand-soft); }
 .btn:hover .right { transform: translateX(2px); }
 </style>

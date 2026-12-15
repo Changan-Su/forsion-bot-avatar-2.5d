@@ -47,10 +47,10 @@ import { t } from '@/i18n';
 
 .footer-link {
   color: var(--text-2);
-  transition: color 0.15s var(--ease);
+  transition: var(--control-transition);
 }
 
-.footer-link:hover {
+.footer-link:is(:hover, :focus-visible) {
   color: var(--brand-text);
 }
 

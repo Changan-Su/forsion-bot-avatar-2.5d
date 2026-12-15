@@ -3,6 +3,7 @@ import { Icon, UiBadge, UiButton, UiCard } from '@bot-avatar/ui';
 import { computed, ref, watch } from 'vue';
 import { useRoute, useRouter } from 'vue-router';
 import type { AvatarDetail } from '@shared/types';
+import ModalTransition from '@/components/ModalTransition.vue';
 import AvatarPreview from '@/components/AvatarPreview.vue';
 import ConfirmModal from '@/components/ConfirmModal.vue';
 import ReportModal from '@/components/ReportModal.vue';
@@ -131,14 +132,23 @@ function openReport() {
   reportOpen.value = true;
 }
 
+let deletedId: string | undefined;
+
+function afterDeleteLeave() {
+  if (deletedId === avatarId.value) void router.push('/me');
+  deletedId = undefined;
+}
+
 async function confirmDelete() {
   if (!detail.value || deleting.value) return;
   deleting.value = true;
   deleteError.value = '';
   try {
-    await api.deleteAvatar(detail.value.id);
+    const id = detail.value.id;
+    await api.deleteAvatar(id);
+    if (id !== avatarId.value) return;
+    deletedId = id;
     deleteOpen.value = false;
-    router.push('/me');
   } catch (err) {
     deleteError.value = (err as Error).message || t('common.unknownError');
   } finally {
@@ -156,14 +166,16 @@ async function confirmDelete() {
       </RouterLink>
     </div>
 
-    <div v-if="isBanned" class="alert alert-error ban-banner" role="alert" data-testid="banned-banner">
-      <Icon name="ban" :size="18" class="ban-icon" />
-      <div class="ban-copy">
-        <strong>{{ t('common.accountBannedTitle') }}</strong>
-        <p>{{ t('common.accountBannedDesc') }}</p>
-        <p v-if="banReason">{{ t('common.accountBannedReason', { reason: banReason }) }}</p>
+    <Transition name="notice">
+      <div v-if="isBanned" class="alert alert-error ban-banner" role="alert" data-testid="banned-banner">
+        <Icon name="ban" :size="18" class="ban-icon" />
+        <div class="ban-copy">
+          <strong>{{ t('common.accountBannedTitle') }}</strong>
+          <p>{{ t('common.accountBannedDesc') }}</p>
+          <p v-if="banReason">{{ t('common.accountBannedReason', { reason: banReason }) }}</p>
+        </div>
       </div>
-    </div>
+    </Transition>
 
     <div v-if="loading" class="loading-box">
       <div class="spinner" aria-hidden="true" />
@@ -183,12 +195,14 @@ async function confirmDelete() {
     </div>
 
     <template v-else-if="detail">
-      <div v-if="detail.status === 'hidden'" class="alert alert-warn" role="status" data-testid="status-banner-hidden">
-        {{ t('detail.statusBannerHidden') }}
-      </div>
-      <div v-else-if="detail.status === 'removed'" class="alert alert-error" role="status" data-testid="status-banner-removed">
-        {{ t('detail.statusBannerRemoved') }}
-      </div>
+      <Transition name="notice">
+        <div v-if="detail.status === 'hidden'" class="alert alert-warn" role="status" data-testid="status-banner-hidden">
+          {{ t('detail.statusBannerHidden') }}
+        </div>
+        <div v-else-if="detail.status === 'removed'" class="alert alert-error" role="status" data-testid="status-banner-removed">
+          {{ t('detail.statusBannerRemoved') }}
+        </div>
+      </Transition>
 
       <div class="layout">
         <AvatarPreview :pack-url="detail.packUrl" :hint="t('detail.moveHint')" />
@@ -322,39 +336,49 @@ async function confirmDelete() {
             </template>
           </div>
 
-          <div v-if="authPrompt" class="alert auth-prompt" role="status">
-            <span>{{ authPrompt }}</span>
-            <UiButton :href="getLoginUrl(route.fullPath)" variant="primary" size="sm" icon="github">
-              {{ t('site.signIn') }}
-            </UiButton>
-          </div>
+          <Transition name="notice">
+            <div v-if="authPrompt" class="alert auth-prompt" role="status">
+              <span>{{ authPrompt }}</span>
+              <UiButton :href="getLoginUrl(route.fullPath)" variant="primary" size="sm" icon="github">
+                {{ t('site.signIn') }}
+              </UiButton>
+            </div>
+          </Transition>
 
-          <p v-if="reportSuccess" class="alert alert-success" role="status">
-            {{ t('detail.reportSuccess') }}
-          </p>
+          <Transition name="notice">
+            <p v-if="reportSuccess" class="alert alert-success" role="status">
+              {{ t('detail.reportSuccess') }}
+            </p>
+          </Transition>
 
-          <p v-if="error" class="alert alert-error" role="alert">{{ error }}</p>
+          <Transition name="notice">
+            <p v-if="error" class="alert alert-error" role="alert">{{ error }}</p>
+          </Transition>
         </UiCard>
       </div>
 
-      <ReportModal
-        v-if="reportOpen"
-        :avatar-id="detail.id"
-        @close="reportOpen = false"
-        @submitted="reportSuccess = true"
-      />
+      <ModalTransition>
+        <ReportModal
+          v-if="reportOpen"
+          :avatar-id="detail.id"
+          @close="reportOpen = false"
+          @submitted="reportSuccess = true"
+        />
+      </ModalTransition>
 
-      <ConfirmModal
-        v-if="deleteOpen"
-        :title="t('detail.deleteConfirmTitle')"
-        :description="t('detail.deleteConfirmDesc', { name: detail.name })"
-        :confirm-label="deleting ? t('detail.deleting') : t('detail.deleteAvatar')"
-        danger
-        :busy="deleting"
-        :error="deleteError"
-        @close="deleteOpen = false"
-        @confirm="confirmDelete"
-      />
+      <ModalTransition @after-leave="afterDeleteLeave">
+        <ConfirmModal
+          v-if="deleteOpen"
+          :title="t('detail.deleteConfirmTitle')"
+          :description="t('detail.deleteConfirmDesc', { name: detail.name })"
+          :confirm-label="deleting ? t('detail.deleting') : t('detail.deleteAvatar')"
+          danger
+          :busy="deleting"
+          :error="deleteError"
+          @close="deleteOpen = false"
+          @confirm="confirmDelete"
+        />
+      </ModalTransition>
     </template>
   </div>
 </template>
@@ -378,10 +402,10 @@ async function confirmDelete() {
   font-size: 14px;
   font-weight: 550;
   color: var(--text-2);
-  transition: color 0.15s;
+  transition: var(--control-transition);
 }
 
-.back-link:hover {
+.back-link:is(:hover, :focus-visible) {
   color: var(--brand-text);
 }
 
@@ -442,6 +466,7 @@ async function confirmDelete() {
 }
 
 .author-link {
+  transition: var(--control-transition);
   display: inline-flex;
   align-items: center;
   gap: 8px;
@@ -450,7 +475,7 @@ async function confirmDelete() {
   color: var(--text-2);
 }
 
-.author-link:hover {
+.author-link:is(:hover, :focus-visible) {
   color: var(--brand-text);
 }
 
@@ -522,6 +547,11 @@ async function confirmDelete() {
   flex-wrap: wrap;
   gap: 10px;
 }
+
+.like-btn :deep(.icon) {
+  transition: transform var(--dur-base) var(--ease-out);
+}
+.like-btn.liked :deep(.icon) { transform: scale(1.1); }
 
 .like-btn.liked {
   border-color: color-mix(in srgb, var(--danger) 45%, var(--border));

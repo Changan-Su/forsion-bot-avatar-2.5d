@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { UiButton } from '@bot-avatar/ui';
+import { Icon, UiButton } from '@bot-avatar/ui';
 import { ref } from 'vue';
 import type { AdminUserBanResponse, AdminUserSummary } from '@shared/types';
 import { BAN_REASON_MAX } from '@shared/validate';
@@ -41,7 +41,11 @@ async function submit() {
 </script>
 
 <template>
-  <div class="modal-backdrop" role="dialog" aria-modal="true" @click.self="!submitting && emit('close')">
+  <div
+    class="modal-backdrop" role="dialog" aria-modal="true"
+    @click.self="!submitting && emit('close')"
+    @keydown.esc.stop="!$event.isComposing && !submitting && emit('close')"
+  >
     <div class="modal-panel">
       <div class="head">
         <h2>{{ t('admin.banModalTitle', { login: target.login }) }}</h2>
@@ -71,11 +75,16 @@ async function submit() {
         </label>
 
         <label class="checkbox-row">
-          <input v-model="hideAvatars" type="checkbox" data-testid="ban-hide-avatars" />
+          <span class="checkbox-mark">
+            <input v-model="hideAvatars" type="checkbox" data-testid="ban-hide-avatars" />
+            <Icon name="check" :size="12" />
+          </span>
           <span>{{ t('admin.banHideAvatars') }}</span>
         </label>
 
-        <p v-if="error" class="alert alert-error" role="alert">{{ error }}</p>
+        <Transition name="notice">
+          <p v-if="error" class="alert alert-error" role="alert">{{ error }}</p>
+        </Transition>
 
         <div class="actions">
           <UiButton variant="secondary" :disabled="submitting" @click="emit('close')">
@@ -140,11 +149,6 @@ async function submit() {
   line-height: 1.5;
   color: var(--text-2);
   cursor: pointer;
-}
-
-.checkbox-row input {
-  margin-top: 3px;
-  flex: none;
 }
 
 .actions {

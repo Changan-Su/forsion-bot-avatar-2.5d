@@ -10,6 +10,12 @@ const draft = defineModel<TagDraft>({ required: true });
 const identity = computed(() => draftIdentity(draft.value));
 const fields = ['sourceTag', 'characterTag'] as const;
 
+// A leaving subtree is still in the form until Vue removes it.
+function disableFields(el: Element) {
+  el.setAttribute('inert', '');
+  el.querySelector('fieldset')?.setAttribute('disabled', '');
+}
+
 function tagError(raw: string) {
   if (!raw) return '';
   const checked = checkTag(raw);
@@ -43,22 +49,34 @@ function commitIdentity(field: typeof fields[number], raw: string) {
         </label>
       </div>
     </fieldset>
-    <p v-if="draft.isOriginal === null" class="hint">{{ t('publish.chooseOrigin') }}</p>
-    <div v-else-if="!draft.isOriginal" class="fields">
-      <div v-for="field in fields" :key="field" class="field">
-        <span>{{ t(`publish.${field}`) }} *</span>
-        <TagSearch
-          v-model="draft[field]"
-          required
-          hash-prefix
-          :label="t(`publish.${field}`)"
-          :placeholder="field === 'sourceTag' ? 'yuru-camp' : 'nadeshiko'"
-          :exclude="['original']"
-          @commit="commitIdentity(field, $event)"
-        />
-        <p v-if="tagError(draft[field])" role="alert">{{ tagError(draft[field]) }}</p>
+    <Transition name="origin" @before-leave="disableFields">
+      <div v-if="draft.isOriginal === null" key="hint" class="origin-extra">
+        <div class="origin-content">
+          <p class="hint">{{ t('publish.chooseOrigin') }}</p>
+        </div>
       </div>
-    </div>
+      <div v-else-if="!draft.isOriginal" key="fields" class="origin-extra">
+        <div class="origin-content">
+          <fieldset class="fields">
+            <div v-for="field in fields" :key="field" class="field">
+              <span>{{ t(`publish.${field}`) }} *</span>
+              <TagSearch
+                v-model="draft[field]"
+                required
+                hash-prefix
+                :label="t(`publish.${field}`)"
+                :placeholder="field === 'sourceTag' ? 'yuru-camp' : 'nadeshiko'"
+                :exclude="['original']"
+                @commit="commitIdentity(field, $event)"
+              />
+              <Transition name="notice">
+                <p v-if="tagError(draft[field])" role="alert">{{ tagError(draft[field]) }}</p>
+              </Transition>
+            </div>
+          </fieldset>
+        </div>
+      </div>
+    </Transition>
     <div class="field">
       <span>{{ t('publish.tagsLabel') }}</span>
       <TagInput v-model="draft.tags" v-model:pending="draft.pending" :identity="identity" />
@@ -67,7 +85,8 @@ function commitIdentity(field: typeof fields[number], raw: string) {
 </template>
 
 <style scoped>
-.avatar-tags, .field { display: grid; gap: 14px; min-width: 0; }
+.avatar-tags, .field { display: grid; min-width: 0; }
+.avatar-tags > .field { margin-top: 14px; }
 .field { gap: 7px; }
 .field > span, legend { font-size: 13.5px; font-weight: 600; }
 fieldset { margin: 0; padding: 0; border: none; min-width: 0; }
@@ -91,7 +110,15 @@ legend { margin-bottom: 7px; padding: 0; }
   cursor: pointer;
 }
 .choices .chosen { background: var(--brand-soft); border-color: var(--brand); }
-input { accent-color: var(--brand); }
+/* Clip only while folding. An open TagSearch must overflow its row. */
+.origin-extra { display: grid; grid-template-rows: 1fr; }
+.origin-content { min-height: 0; }
+.origin-content > * { margin-top: 14px; }
+.origin-enter-active, .origin-leave-active {
+  overflow: hidden;
+  transition: grid-template-rows var(--dur-base) var(--ease-out), opacity var(--dur-base) var(--ease-out);
+}
+.origin-enter-from, .origin-leave-to { grid-template-rows: 0fr; opacity: 0; }
 .hint, [role='alert'] { font-size: 13px; color: var(--text-3); }
 [role='alert'] { color: var(--danger); }
 </style>

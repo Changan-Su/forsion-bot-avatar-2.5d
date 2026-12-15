@@ -26,6 +26,10 @@ function validateInput(text: string) {
   return { tags: checked.value.filter((tag) => !props.identity.includes(tag)) };
 }
 
+function disableChip(el: Element) {
+  el.setAttribute('inert', '');
+}
+
 function addCurrent(text: string) {
   if (!text) return;
   const result = validateInput(text);
@@ -40,7 +44,7 @@ function addCurrent(text: string) {
 
 <template>
   <div class="tag-input">
-    <div v-if="tags.length" class="chips">
+    <TransitionGroup tag="div" name="notice" class="chips" @before-leave="disableChip">
       <span v-for="tag in tags" :key="tag" class="tag-chip active">
         <span>#{{ tag }}</span>
         <button
@@ -52,7 +56,7 @@ function addCurrent(text: string) {
           <Icon name="x" :size="12" />
         </button>
       </span>
-    </div>
+    </TransitionGroup>
 
     <div class="entry">
       <TagSearch
@@ -74,7 +78,9 @@ function addCurrent(text: string) {
       </UiButton>
     </div>
 
-    <p v-if="error" class="err" role="alert">{{ error }}</p>
+    <Transition name="notice">
+      <p v-if="error" class="err" role="alert">{{ error }}</p>
+    </Transition>
     <p class="hint">
       {{ t('publish.tagsHint', { max: TAGS_MAX, length: TAG_MAX }) }} ({{ selected.length }} / {{ TAGS_MAX }})
     </p>
@@ -86,6 +92,8 @@ function addCurrent(text: string) {
   display: grid;
   gap: 8px;
 }
+
+.chips:empty { display: none; }
 
 .chips {
   display: flex;
@@ -108,6 +116,8 @@ function addCurrent(text: string) {
   color: inherit;
   padding: 2px;
   cursor: pointer;
+  border-radius: 50%;
+  transition: var(--control-transition);
 }
 
 .entry {

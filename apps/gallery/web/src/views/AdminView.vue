@@ -8,6 +8,7 @@ import type {
   Report,
   ReportStatus,
 } from '@shared/types';
+import ModalTransition from '@/components/ModalTransition.vue';
 import BanUserModal from '@/components/BanUserModal.vue';
 import ConfirmModal from '@/components/ConfirmModal.vue';
 import { formatDate, t } from '@/i18n';
@@ -216,8 +217,12 @@ async function confirmUnban() {
         />
       </header>
 
-      <p v-if="notice" class="alert alert-success" role="status">{{ notice }}</p>
-      <p v-if="error" class="alert alert-error" role="alert">{{ error }}</p>
+      <Transition name="notice">
+        <p v-if="notice" class="alert alert-success" role="status">{{ notice }}</p>
+      </Transition>
+      <Transition name="notice">
+        <p v-if="error" class="alert alert-error" role="alert">{{ error }}</p>
+      </Transition>
 
       <div v-if="loading" class="loading-box">
         <div class="spinner" aria-hidden="true" />
@@ -397,23 +402,27 @@ async function confirmUnban() {
         </div>
       </template>
 
-      <BanUserModal
-        v-if="banTarget"
-        :target="banTarget"
-        @close="banTarget = null"
-        @banned="onAuthorBanned"
-      />
+      <ModalTransition>
+        <BanUserModal
+          v-if="banTarget"
+          :target="banTarget"
+          @close="banTarget = null"
+          @banned="onAuthorBanned"
+        />
+      </ModalTransition>
 
-      <ConfirmModal
-        v-if="unbanTarget"
-        :title="t('admin.unbanConfirmTitle', { login: unbanTarget.login })"
-        :description="t('admin.unbanConfirmDesc')"
-        :confirm-label="unbanning ? t('admin.unbanning') : t('admin.unbanConfirm')"
-        :busy="unbanning"
-        :error="unbanError"
-        @close="unbanTarget = null"
-        @confirm="confirmUnban"
-      />
+      <ModalTransition>
+        <ConfirmModal
+          v-if="unbanTarget"
+          :title="t('admin.unbanConfirmTitle', { login: unbanTarget.login })"
+          :description="t('admin.unbanConfirmDesc')"
+          :confirm-label="unbanning ? t('admin.unbanning') : t('admin.unbanConfirm')"
+          :busy="unbanning"
+          :error="unbanError"
+          @close="unbanTarget = null"
+          @confirm="confirmUnban"
+        />
+      </ModalTransition>
     </template>
   </div>
 </template>
@@ -522,11 +531,12 @@ async function confirmUnban() {
 }
 
 .target-name {
+  transition: var(--control-transition);
   font-weight: 680;
   font-size: 15px;
 }
 
-.target-name:hover {
+.target-name:is(:hover, :focus-visible) {
   color: var(--brand-text);
 }
 

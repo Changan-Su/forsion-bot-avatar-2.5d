@@ -26,7 +26,11 @@ const emit = defineEmits<{
 <template>
   <button type="button" class="lang" :title="title" :aria-label="ariaLabel ?? title" @click="emit('toggle')">
     <Icon name="languages" :size="size" />
-    <span>{{ label }}</span>
+    <span class="labels">
+      <Transition name="swap">
+        <span :key="label">{{ label }}</span>
+      </Transition>
+    </span>
   </button>
 </template>
 
@@ -34,7 +38,10 @@ const emit = defineEmits<{
 .lang {
   height: 36px; display: inline-flex; align-items: center; gap: 6px; padding: 0 10px; border-radius: var(--radius-sm);
   border: 0; background: transparent; color: var(--text-2); cursor: pointer; font: inherit; font-size: 13px; font-weight: 600;
-  transition: background-color 0.15s, color 0.15s;
+  transition: var(--control-transition);
 }
-.lang:hover { background: var(--surface-2); color: var(--text); }
+.labels { display: grid; }
+.labels > span { grid-area: 1 / 1; }
+.lang:active { transform: scale(0.96); }
+.lang:is(:hover, :focus-visible) { background: var(--surface-2); color: var(--text); }
 </style>

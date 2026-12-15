@@ -3,6 +3,7 @@ import { onMounted, onUnmounted, ref, watch } from 'vue';
 import { useRoute, useRouter } from 'vue-router';
 import { Icon, LangSwitch, ThemeToggle, UiButton } from '@bot-avatar/ui';
 import DevLoginModal from '@dev-login';
+import ModalTransition from '@/components/ModalTransition.vue';
 import SiteLogo from '@/components/SiteLogo.vue';
 import UserMenu from '@/components/UserMenu.vue';
 import { PLAYGROUND_ORIGIN } from '@/config';
@@ -14,6 +15,7 @@ const showDevAuth = Boolean(DevLoginModal) && __IS_DEV_SERVER__;
 const route = useRoute();
 const router = useRouter();
 const menuOpen = ref(false);
+const menuTrigger = ref<HTMLButtonElement>();
 const narrow = typeof window !== 'undefined' ? window.matchMedia('(max-width: 860px)') : null;
 const mobile = ref(narrow?.matches ?? false);
 const devModalOpen = ref(false);
@@ -23,8 +25,9 @@ async function handleSignOut() {
   if (signingOut.value) return;
   signingOut.value = true;
   try {
+    // Leave the drawer as a single subtree before logout can replace its contents.
+    closeMenu();
     await signOut();
-    menuOpen.value = false;
     if (route.path === '/admin') {
       router.push('/');
     }
@@ -33,8 +36,18 @@ async function handleSignOut() {
   }
 }
 
+function disableLeaving(el: Element) {
+  el.setAttribute('inert', '');
+}
+
 function closeMenu() {
   menuOpen.value = false;
+}
+
+function onMenuEscape() {
+  if (!menuOpen.value) return;
+  closeMenu();
+  menuTrigger.value?.focus();
 }
 
 function onBreakpointChange(event: MediaQueryListEvent) {
@@ -80,72 +93,84 @@ watch(() => route.fullPath, closeMenu);
         />
 
         <div v-if="authLoaded && !mobile" class="auth-area">
-          <UserMenu v-if="user" :user="user" :signing-out="signingOut" @sign-out="handleSignOut" />
-          <template v-else>
-            <UiButton
-              v-if="showDevAuth"
-              size="sm"
-              variant="secondary"
-              data-testid="dev-signin-btn"
-              @click="devModalOpen = true"
-            >
-              {{ t('site.devSignIn') }}
-            </UiButton>
-            <UiButton :href="getLoginUrl()" size="sm" variant="primary" icon="github">
-              {{ t('site.signIn') }}
-            </UiButton>
-          </template>
+          <Transition name="account" mode="out-in" @before-leave="disableLeaving">
+            <UserMenu v-if="user" :user="user" :signing-out="signingOut" @sign-out="handleSignOut" />
+            <div v-else class="signin">
+              <UiButton
+                v-if="showDevAuth"
+                size="sm"
+                variant="secondary"
+                data-testid="dev-signin-btn"
+                @click="devModalOpen = true"
+              >
+                {{ t('site.devSignIn') }}
+              </UiButton>
+              <UiButton :href="getLoginUrl()" size="sm" variant="primary" icon="github">
+                {{ t('site.signIn') }}
+              </UiButton>
+            </div>
+          </Transition>
         </div>
 
         <button
           type="button"
+          ref="menuTrigger"
           class="icon-btn mobile-menu-btn"
+          @keydown.esc="onMenuEscape"
           :aria-expanded="menuOpen"
           aria-label="Menu"
           @click="menuOpen = !menuOpen"
         >
-          <Icon :name="menuOpen ? 'x' : 'menu'" :size="18" />
+          <Transition name="swap">
+            <Icon :key="String(menuOpen)" :name="menuOpen ? 'x' : 'menu'" :size="18" />
+          </Transition>
         </button>
       </div>
     </div>
 
-    <div v-if="menuOpen" class="mobile-drawer">
-      <div class="container drawer-inner">
-        <RouterLink to="/" class="drawer-link" :class="{ on: route.path === '/' }" @click="closeMenu">
-          {{ t('site.navExplore') }}
-        </RouterLink>
-        <RouterLink to="/publish" class="drawer-link" :class="{ on: route.path === '/publish' }" @click="closeMenu">
-          {{ t('site.navPublish') }}
-        </RouterLink>
-        <a :href="PLAYGROUND_ORIGIN" target="_blank" rel="noopener noreferrer" class="drawer-link nav-ext" @click="closeMenu">
-          <span>{{ t('site.navPlayground') }}</span>
-          <Icon name="external-link" :size="14" />
-        </a>
-        <div class="drawer-sep" />
-        <UserMenu
-          v-if="user"
-          :user="user"
-          :signing-out="signingOut"
-          @navigate="closeMenu"
-          @sign-out="handleSignOut"
-        />
-        <template v-else>
-          <UiButton :href="getLoginUrl()" variant="primary" icon="github" block @click="closeMenu">
-            {{ t('site.signIn') }}
-          </UiButton>
-          <UiButton
-            v-if="showDevAuth"
-            variant="secondary"
-            block
-            @click="() => { closeMenu(); devModalOpen = true; }"
-          >
-            {{ t('site.devSignIn') }}
-          </UiButton>
-        </template>
+    <Transition name="drawer" @before-leave="disableLeaving">
+      <div v-if="menuOpen" class="mobile-drawer" @keydown.esc="onMenuEscape">
+        <div class="container drawer-inner">
+          <RouterLink to="/" class="drawer-link" :class="{ on: route.path === '/' }" @click="closeMenu">
+            {{ t('site.navExplore') }}
+          </RouterLink>
+          <RouterLink to="/publish" class="drawer-link" :class="{ on: route.path === '/publish' }" @click="closeMenu">
+            {{ t('site.navPublish') }}
+          </RouterLink>
+          <a :href="PLAYGROUND_ORIGIN" target="_blank" rel="noopener noreferrer" class="drawer-link nav-ext" @click="closeMenu">
+            <span>{{ t('site.navPlayground') }}</span>
+            <Icon name="external-link" :size="14" />
+          </a>
+          <div class="drawer-sep" />
+          <UserMenu
+            v-if="user"
+            :user="user"
+            :signing-out="signingOut"
+            @navigate="closeMenu"
+            @sign-out="handleSignOut"
+          />
+          <template v-else>
+            <UiButton :href="getLoginUrl()" variant="primary" icon="github" block @click="closeMenu">
+              {{ t('site.signIn') }}
+            </UiButton>
+            <UiButton
+              v-if="showDevAuth"
+              variant="secondary"
+              block
+              @click="() => { closeMenu(); devModalOpen = true; }"
+            >
+              {{ t('site.devSignIn') }}
+            </UiButton>
+          </template>
+        </div>
       </div>
-    </div>
+    </Transition>
 
-    <component :is="DevLoginModal" v-if="showDevAuth && DevLoginModal && devModalOpen" @close="devModalOpen = false" />
+    <Teleport v-if="showDevAuth && DevLoginModal" to="body">
+      <ModalTransition>
+        <component :is="DevLoginModal" v-if="devModalOpen" @close="devModalOpen = false" />
+      </ModalTransition>
+    </Teleport>
   </header>
 </template>
 
@@ -191,13 +216,15 @@ watch(() => route.fullPath, closeMenu);
   font-size: 14px;
   font-weight: 550;
   color: var(--text-2);
-  transition: color 0.15s, background-color 0.15s;
+  transition: var(--control-transition);
 }
 
-.nav-link:hover {
+.nav-link:is(:hover, :focus-visible) {
   color: var(--text);
   background: var(--surface-2);
 }
+
+.nav-link:active, .drawer-link:active { transform: translateY(1px); }
 
 .nav-link.on {
   color: var(--text);
@@ -222,6 +249,18 @@ watch(() => route.fullPath, closeMenu);
   white-space: nowrap;
 }
 
+.signin {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.account-enter-active, .account-leave-active {
+  transition: opacity var(--dur-base) var(--ease-out), transform var(--dur-base) var(--ease-out);
+}
+.account-leave-active { pointer-events: none; }
+.account-enter-from, .account-leave-to { opacity: 0; transform: translateY(-4px); }
+
 .auth-area {
   min-width: 0;
   display: flex;
@@ -240,20 +279,21 @@ watch(() => route.fullPath, closeMenu);
   background: transparent;
   color: var(--text-2);
   cursor: pointer;
-  transition: background-color 0.15s, color 0.15s;
+  transition: var(--control-transition);
 }
 
-.icon-btn:hover {
+.icon-btn:is(:hover, :focus-visible) {
   background: var(--surface-2);
   color: var(--text);
 }
+
+.mobile-menu-btn > .icon { grid-area: 1 / 1; }
 
 .mobile-menu-btn {
   display: none;
 }
 
 .mobile-drawer {
-  display: none;
   max-height: calc(100dvh - var(--header-h));
   overflow-y: auto;
   border-top: 1px solid var(--border);
@@ -273,10 +313,10 @@ watch(() => route.fullPath, closeMenu);
   font-size: 14.5px;
   font-weight: 550;
   color: var(--text-2);
-  transition: background-color 0.15s, color 0.15s;
+  transition: var(--control-transition);
 }
 
-.drawer-link:hover,
+.drawer-link:is(:hover, :focus-visible),
 .drawer-link.on {
   color: var(--text);
   background: var(--surface-2);
@@ -301,9 +341,6 @@ watch(() => route.fullPath, closeMenu);
   }
   .mobile-menu-btn {
     display: grid;
-  }
-  .mobile-drawer {
-    display: block;
   }
 }
 

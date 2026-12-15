@@ -51,7 +51,11 @@ async function submit() {
 </script>
 
 <template>
-  <div class="modal-backdrop" role="dialog" aria-modal="true" @click.self="emit('close')">
+  <div
+    class="modal-backdrop" role="dialog" aria-modal="true"
+    @click.self="emit('close')"
+    @keydown.esc.stop="!$event.isComposing && emit('close')"
+  >
     <div class="modal-panel">
       <div class="modal-head">
         <h2>{{ copy.title }}</h2>
@@ -73,13 +77,15 @@ async function submit() {
             class="input"
             type="text"
             required
-            pattern="[A-Za-z0-9-]{1,39}"
+            pattern="[A-Za-z0-9\-]{1,39}"
             :placeholder="copy.loginPlaceholder"
             autofocus
           />
         </label>
         <p class="hint">{{ copy.hint }}</p>
-        <p v-if="error" class="alert alert-error" role="alert">{{ error }}</p>
+        <Transition name="notice">
+          <p v-if="error" class="alert alert-error" role="alert">{{ error }}</p>
+        </Transition>
         <div class="actions">
           <UiButton variant="secondary" @click="emit('close')">{{ t('common.cancel') }}</UiButton>
           <UiButton type="submit" variant="primary" :disabled="submitting">

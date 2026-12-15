@@ -65,10 +65,10 @@ defineProps<{
 <style scoped>
 .avatar-card {
   overflow: hidden;
-  transition: transform 0.16s var(--ease), border-color 0.16s var(--ease), box-shadow 0.16s var(--ease);
+  transition: var(--control-transition);
 }
 
-.avatar-card:hover {
+.avatar-card:is(:hover, :focus-within) {
   transform: translateY(-2px);
   border-color: var(--brand-line);
   box-shadow: var(--shadow);
@@ -97,7 +97,7 @@ defineProps<{
   transition: transform 0.24s var(--ease);
 }
 
-.avatar-card:hover .thumb {
+.avatar-card:is(:hover, :focus-within) .thumb {
   transform: scale(1.03);
 }
 

@@ -108,7 +108,9 @@ function openPicker() {
         {{ hasPack ? t('publish.replaceFile') : t('publish.chooseFile') }}
       </UiButton>
     </div>
-    <p v-if="localError" class="alert alert-error" role="alert">{{ localError }}</p>
+    <Transition name="notice">
+      <p v-if="localError" class="alert alert-error" role="alert">{{ localError }}</p>
+    </Transition>
   </div>
 </template>
 
@@ -128,13 +130,15 @@ function openPicker() {
   border: 1.5px dashed var(--border-strong);
   background: var(--bg-soft);
   cursor: pointer;
-  transition: border-color 0.15s var(--ease), background-color 0.15s var(--ease);
+  transition: var(--control-transition);
 }
 
 .dropzone.compact {
   padding: 18px 16px;
 }
 
+.dropzone:active { transform: scale(0.995); }
+.dropzone:focus-visible,
 .dropzone:hover,
 .dropzone.dragging {
   border-color: var(--brand);

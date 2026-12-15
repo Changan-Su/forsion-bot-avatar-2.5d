@@ -182,25 +182,29 @@ onMounted(() => {
 
     <section v-if="displayTags.length || hasActiveFilters" class="filter-bar">
       <div v-if="displayTags.length || queryAuthor" class="tag-strip">
-        <span v-if="queryAuthor" class="tag-chip active">
-          <span>{{ t('home.filterByAuthor', { author: queryAuthor }) }}</span>
+        <Transition name="notice">
+          <span v-if="queryAuthor" class="tag-chip active">
+            <span>{{ t('home.filterByAuthor', { author: queryAuthor }) }}</span>
+            <button
+              type="button"
+              class="chip-x"
+              :aria-label="t('home.clearAuthor')"
+              @click="updateQuery({ author: undefined })"
+            >
+              <Icon name="x" :size="12" />
+            </button>
+          </span>
+        </Transition>
+        <Transition name="notice">
           <button
+            v-if="queryTag"
             type="button"
-            class="chip-x"
-            :aria-label="t('home.clearAuthor')"
-            @click="updateQuery({ author: undefined })"
+            class="tag-chip"
+            @click="selectTag(undefined)"
           >
-            <Icon name="x" :size="12" />
+            {{ t('home.allTags') }}
           </button>
-        </span>
-        <button
-          v-if="queryTag"
-          type="button"
-          class="tag-chip"
-          @click="selectTag(undefined)"
-        >
-          {{ t('home.allTags') }}
-        </button>
+        </Transition>
         <button
           v-for="item in displayTags"
           :key="item.tag"
@@ -212,20 +216,24 @@ onMounted(() => {
         >
           <span>#{{ item.tag }}</span>
           <span v-if="item.count > 0" class="tag-count">{{ item.count }}</span>
-          <Icon v-if="queryTag === item.tag" name="x" :size="12" />
+          <Transition name="notice">
+            <Icon v-if="queryTag === item.tag" name="x" :size="12" />
+          </Transition>
         </button>
       </div>
 
-      <button
-        v-if="hasActiveFilters"
-        type="button"
-        class="clear-filters-btn"
-        :aria-label="t('home.clearFilters')"
-        :title="t('home.clearFilters')"
-        @click="clearFilters"
-      >
-        <Icon name="filter-x" :size="16" />
-      </button>
+      <Transition name="notice">
+        <button
+          v-if="hasActiveFilters"
+          type="button"
+          class="clear-filters-btn"
+          :aria-label="t('home.clearFilters')"
+          :title="t('home.clearFilters')"
+          @click="clearFilters"
+        >
+          <Icon name="filter-x" :size="16" />
+        </button>
+      </Transition>
     </section>
 
     <div v-if="showSkeleton || items.length" class="results">
@@ -265,7 +273,9 @@ onMounted(() => {
     </section>
 
     <template v-if="items.length">
-      <p v-if="error" class="alert alert-error load-more-err" role="alert">{{ error }}</p>
+      <Transition name="notice">
+        <p v-if="error" class="alert alert-error load-more-err" role="alert">{{ error }}</p>
+      </Transition>
 
       <div v-if="nextCursor" class="pager">
         <template v-if="loadingMore">
@@ -360,10 +370,10 @@ onMounted(() => {
   background: transparent;
   color: var(--text-2);
   cursor: pointer;
-  transition: background-color 0.15s, color 0.15s;
+  transition: var(--control-transition);
 }
 
-.clear-filters-btn:hover {
+.clear-filters-btn:is(:hover, :focus-visible) {
   background: var(--surface-2);
   color: var(--text);
 }
@@ -376,6 +386,8 @@ onMounted(() => {
   color: inherit;
   padding: 2px;
   cursor: pointer;
+  border-radius: 50%;
+  transition: var(--control-transition);
 }
 
 .results {

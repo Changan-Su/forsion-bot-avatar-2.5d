@@ -214,16 +214,20 @@ async function submit() {
         <div class="field">
           <span class="field-label">{{ t('edit.replacePackLabel') }}</span>
           <p class="hint">{{ t('edit.replacePackHint') }}</p>
-          <div v-if="replacementPack" class="alert alert-success replaced-row">
-            <span>{{ t('edit.packReplaced', { size: formatBytes(replacementPack.size) }) }}</span>
-            <UiButton size="sm" variant="secondary" @click="replacementPack = null">
-              {{ t('edit.clearNewPack') }}
-            </UiButton>
-          </div>
+          <Transition name="notice">
+            <div v-if="replacementPack" class="alert alert-success replaced-row">
+              <span>{{ t('edit.packReplaced', { size: formatBytes(replacementPack.size) }) }}</span>
+              <UiButton size="sm" variant="secondary" @click="replacementPack = null">
+                {{ t('edit.clearNewPack') }}
+              </UiButton>
+            </div>
+          </Transition>
           <PackDropzone compact :has-pack="Boolean(replacementPack)" @loaded="onPackLoaded" />
         </div>
 
-        <p v-if="saveError" class="alert alert-error" role="alert">{{ saveError }}</p>
+        <Transition name="notice">
+          <p v-if="saveError" class="alert alert-error" role="alert">{{ saveError }}</p>
+        </Transition>
 
         <div class="submit-row">
           <UiButton :to="`/a/${encodeURIComponent(detail.id)}`" variant="secondary">
@@ -252,10 +256,10 @@ async function submit() {
   font-size: 14px;
   font-weight: 550;
   color: var(--text-2);
-  transition: color 0.15s;
+  transition: var(--control-transition);
 }
 
-.back-link:hover {
+.back-link:is(:hover, :focus-visible) {
   color: var(--brand-text);
 }
 

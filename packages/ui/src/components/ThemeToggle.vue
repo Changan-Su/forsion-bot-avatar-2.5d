@@ -40,14 +40,18 @@ function onClick() {
 
 <template>
   <button type="button" class="icon-btn" :aria-label="label" :title="label" @click="onClick">
-    <Icon :name="current === 'dark' ? 'sun' : 'moon'" :size="size" />
+    <Transition name="swap">
+      <Icon :key="current" :name="current === 'dark' ? 'sun' : 'moon'" :size="size" />
+    </Transition>
   </button>
 </template>
 
 <style scoped>
 .icon-btn {
   width: 36px; height: 36px; display: grid; place-items: center; border-radius: var(--radius-sm);
-  border: 0; background: transparent; color: var(--text-2); cursor: pointer; transition: background-color 0.15s, color 0.15s;
+  border: 0; background: transparent; color: var(--text-2); cursor: pointer; transition: var(--control-transition);
 }
-.icon-btn:hover { background: var(--surface-2); color: var(--text); }
+.icon-btn > .icon { grid-area: 1 / 1; }
+.icon-btn:active { transform: scale(0.95); }
+.icon-btn:is(:hover, :focus-visible) { background: var(--surface-2); color: var(--text); }
 </style>

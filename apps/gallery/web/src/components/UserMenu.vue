@@ -17,7 +17,8 @@ function closeOutside(event: Event) {
   if (!root.value?.contains(event.target as Node)) open.value = false;
 }
 
-function onEscape() {
+function onEscape(event: KeyboardEvent) {
+  if (open.value) event.stopPropagation();
   open.value = false;
   trigger.value?.focus();
 }
@@ -58,18 +59,20 @@ watch(open, (visible, _, onCleanup) => {
       <UiBadge v-if="user.banned" tone="danger">{{ t('common.banned') }}</UiBadge>
       <Icon class="chevron" name="chevron-right" :size="14" />
     </button>
-    <div v-show="open" :id="panelId" class="user-panel">
-      <RouterLink to="/me" class="item" @click="navigate">
-        <Icon name="user" /> {{ t('site.navMe') }}
-      </RouterLink>
-      <RouterLink v-if="user.isAdmin" to="/admin" class="item" @click="navigate">
-        <Icon name="shield" /> {{ t('site.navAdmin') }}
-      </RouterLink>
-      <div class="divider" />
-      <button type="button" class="item" :disabled="signingOut" @click="emit('signOut')">
-        <Icon name="log-out" /> {{ t('site.signOut') }}
-      </button>
-    </div>
+    <Transition name="popover">
+      <div v-show="open" :inert="!open" :id="panelId" class="user-panel">
+        <RouterLink to="/me" class="item" @click="navigate">
+          <Icon name="user" /> {{ t('site.navMe') }}
+        </RouterLink>
+        <RouterLink v-if="user.isAdmin" to="/admin" class="item" @click="navigate">
+          <Icon name="shield" /> {{ t('site.navAdmin') }}
+        </RouterLink>
+        <div class="divider" />
+        <button type="button" class="item" :disabled="signingOut" @click="emit('signOut')">
+          <Icon name="log-out" /> {{ t('site.signOut') }}
+        </button>
+      </div>
+    </Transition>
   </div>
 </template>
 
@@ -94,10 +97,10 @@ watch(open, (visible, _, onCleanup) => {
   font-weight: 550;
   color: var(--text);
   cursor: pointer;
-  transition: border-color 0.15s, background-color 0.15s;
+  transition: var(--control-transition);
 }
 
-.user-pill:hover,
+.user-pill:is(:hover, :focus-visible),
 .user-pill[aria-expanded='true'] {
   border-color: var(--border-strong);
   background: var(--surface-2);
@@ -130,6 +133,7 @@ watch(open, (visible, _, onCleanup) => {
 .chevron {
   color: var(--text-2);
   transform: rotate(90deg);
+  transition: transform var(--dur-base) var(--ease-out);
 }
 
 [aria-expanded='true'] .chevron {
@@ -137,6 +141,7 @@ watch(open, (visible, _, onCleanup) => {
 }
 
 .user-panel {
+  transform-origin: top right;
   position: absolute;
   right: 0;
   top: calc(100% + 8px);
@@ -162,6 +167,7 @@ watch(open, (visible, _, onCleanup) => {
   font-weight: 550;
   color: var(--text-2);
   cursor: pointer;
+  transition: var(--control-transition);
 }
 
 .item:hover,
@@ -170,6 +176,8 @@ watch(open, (visible, _, onCleanup) => {
   color: var(--text);
   background: var(--surface-2);
 }
+
+.item:active:not(:disabled) { transform: scale(0.98); }
 
 .item:disabled {
   opacity: 0.6;
@@ -197,6 +205,7 @@ watch(open, (visible, _, onCleanup) => {
   }
   .user-panel {
     position: static;
+    transform-origin: top center;
     width: 100%;
     margin-top: 8px;
     box-shadow: none;

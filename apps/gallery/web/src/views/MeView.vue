@@ -2,6 +2,7 @@
 import { Icon, UiBadge, UiButton, UiCard } from '@bot-avatar/ui';
 import { ref, watch } from 'vue';
 import type { AvatarSummary } from '@shared/types';
+import ModalTransition from '@/components/ModalTransition.vue';
 import ConfirmModal from '@/components/ConfirmModal.vue';
 import { formatDate, t } from '@/i18n';
 import { api } from '@/lib/api';
@@ -104,14 +105,16 @@ async function confirmDelete() {
       </UiButton>
     </header>
 
-    <div v-if="isBanned" class="alert alert-error ban-banner" role="alert" data-testid="me-banned-banner">
-      <Icon name="ban" :size="18" class="ban-icon" />
-      <div class="ban-copy">
-        <strong>{{ t('common.accountBannedTitle') }}</strong>
-        <p>{{ t('common.accountBannedDesc') }}</p>
-        <p v-if="banReason">{{ t('common.accountBannedReason', { reason: banReason }) }}</p>
+    <Transition name="notice">
+      <div v-if="isBanned" class="alert alert-error ban-banner" role="alert" data-testid="me-banned-banner">
+        <Icon name="ban" :size="18" class="ban-icon" />
+        <div class="ban-copy">
+          <strong>{{ t('common.accountBannedTitle') }}</strong>
+          <p>{{ t('common.accountBannedDesc') }}</p>
+          <p v-if="banReason">{{ t('common.accountBannedReason', { reason: banReason }) }}</p>
+        </div>
       </div>
-    </div>
+    </Transition>
 
     <div v-if="!authLoaded || loading" class="loading-box">
       <div class="spinner" aria-hidden="true" />
@@ -212,7 +215,9 @@ async function confirmDelete() {
         </UiCard>
       </div>
 
-      <p v-if="error" class="alert alert-error" role="alert">{{ error }}</p>
+      <Transition name="notice">
+        <p v-if="error" class="alert alert-error" role="alert">{{ error }}</p>
+      </Transition>
 
       <div v-if="nextCursor" class="pager">
         <UiButton variant="secondary" :disabled="loadingMore" @click="loadMore">
@@ -221,17 +226,19 @@ async function confirmDelete() {
       </div>
     </template>
 
-    <ConfirmModal
-      v-if="deleteTarget"
-      :title="t('detail.deleteConfirmTitle')"
-      :description="t('detail.deleteConfirmDesc', { name: deleteTarget.name })"
-      :confirm-label="deleting ? t('detail.deleting') : t('me.delete')"
-      danger
-      :busy="deleting"
-      :error="deleteError"
-      @close="deleteTarget = null"
-      @confirm="confirmDelete"
-    />
+    <ModalTransition>
+      <ConfirmModal
+        v-if="deleteTarget"
+        :title="t('detail.deleteConfirmTitle')"
+        :description="t('detail.deleteConfirmDesc', { name: deleteTarget.name })"
+        :confirm-label="deleting ? t('detail.deleting') : t('me.delete')"
+        danger
+        :busy="deleting"
+        :error="deleteError"
+        @close="deleteTarget = null"
+        @confirm="confirmDelete"
+      />
+    </ModalTransition>
   </div>
 </template>
 
@@ -328,12 +335,13 @@ async function confirmDelete() {
 }
 
 .name {
+  transition: var(--control-transition);
   font-size: 16px;
   font-weight: 680;
   overflow-wrap: anywhere;
 }
 
-.name:hover {
+.name:is(:hover, :focus-visible) {
   color: var(--brand-text);
 }
 

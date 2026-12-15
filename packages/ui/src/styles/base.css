@@ -51,7 +51,10 @@ input[type="text"], input[type="search"] {
   border-radius: var(--radius-sm);
   padding: 8px 12px;
   min-width: 0;
-  transition: border-color 0.15s, box-shadow 0.15s;
+  transition: var(--control-transition);
+}
+input:is([type="text"], [type="search"]):where(:hover, :active):where(:enabled) {
+  border-color: color-mix(in srgb, var(--brand) 55%, var(--border-strong));
 }
 input[type="text"]:focus, input[type="search"]:focus {
   outline: none;
@@ -71,15 +74,29 @@ input[type="color"] {
   clip: rect(0, 0, 0, 0); white-space: nowrap; border: 0;
 }
 .skip-link {
-  position: fixed; left: 12px; top: -48px; z-index: 100; padding: 8px 14px; border-radius: var(--radius-sm);
-  background: var(--brand); color: var(--on-brand); font-weight: 600; transition: top 0.15s;
+  position: fixed; left: 12px; top: 12px; transform: translateY(-60px); z-index: 100; padding: 8px 14px; border-radius: var(--radius-sm);
+  background: var(--brand); color: var(--on-brand); font-weight: 600; transition: transform var(--dur-fast) var(--ease-out);
 }
-.skip-link:focus { top: 12px; }
+.skip-link:focus { transform: none; }
+
+/* Keyed icons and labels share a grid cell while the outgoing one fades. */
+.swap-enter-active, .swap-leave-active {
+  transition: opacity var(--dur-fast) var(--ease-out), transform var(--dur-base) var(--ease-out);
+}
+.swap-enter-from, .swap-leave-to { opacity: 0; transform: scale(0.84) translateY(2px); }
+.swap-leave-to { transform: scale(0.84) translateY(-2px); }
+.swap-leave-active { pointer-events: none; }
 
 /* scrollbars that don't shout */
 * { scrollbar-width: thin; scrollbar-color: var(--border-strong) transparent; }
 
 @media (prefers-reduced-motion: reduce) {
-  *, *::before, *::after { transition-duration: 0.01ms !important; animation-duration: 0.01ms !important; }
+  *, *::before, *::after {
+    transition-duration: 0s !important;
+    transition-delay: 0s !important;
+    animation-duration: 0.01ms !important;
+    animation-iteration-count: 1 !important;
+    animation-delay: 0s !important;
+  }
   html { scroll-behavior: auto !important; }
 }

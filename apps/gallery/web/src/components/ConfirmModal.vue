@@ -23,7 +23,11 @@ const emit = defineEmits<{ close: []; confirm: [] }>();
 </script>
 
 <template>
-  <div class="modal-backdrop" role="dialog" aria-modal="true" @click.self="!busy && emit('close')">
+  <div
+    class="modal-backdrop" role="dialog" aria-modal="true"
+    @click.self="!busy && emit('close')"
+    @keydown.esc.stop="!$event.isComposing && !busy && emit('close')"
+  >
     <div class="modal-panel">
       <div class="head">
         <h2>{{ title }}</h2>
@@ -38,7 +42,9 @@ const emit = defineEmits<{ close: []; confirm: [] }>();
         />
       </div>
       <p class="desc">{{ description }}</p>
-      <p v-if="error" class="alert alert-error" role="alert">{{ error }}</p>
+      <Transition name="notice">
+        <p v-if="error" class="alert alert-error" role="alert">{{ error }}</p>
+      </Transition>
       <div class="actions">
         <UiButton variant="secondary" :disabled="busy" @click="emit('close')">
           {{ t('common.cancel') }}

@@ -168,13 +168,17 @@ async function submit() {
 
     <div v-else-if="!isSignedIn" class="empty-state">
       <h2>{{ t('publish.signInTitle') }}</h2>
-      <p v-if="makerStatus === 'waiting'" class="alert" role="status">
-        {{ t('publish.waitingMaker') }}
-      </p>
-      <p v-else-if="checkedPack" class="alert alert-success" role="status">
-        {{ t('publish.signInWithPending', { name: checkedPack.pack.name || 'avatar' }) }}
-      </p>
-      <p v-if="makerError" class="alert alert-error" role="alert">{{ makerError }}</p>
+      <Transition name="notice">
+        <p v-if="makerStatus === 'waiting'" class="alert" role="status">
+          {{ t('publish.waitingMaker') }}
+        </p>
+        <p v-else-if="checkedPack" class="alert alert-success" role="status">
+          {{ t('publish.signInWithPending', { name: checkedPack.pack.name || 'avatar' }) }}
+        </p>
+      </Transition>
+      <Transition name="notice">
+        <p v-if="makerError" class="alert alert-error" role="alert">{{ makerError }}</p>
+      </Transition>
       <UiButton :href="getLoginUrl('/publish')" variant="primary" icon="github">
         {{ t('site.signIn') }}
       </UiButton>
@@ -186,9 +190,11 @@ async function submit() {
       </div>
       <h2>{{ t('common.accountBannedTitle') }}</h2>
       <p>{{ t('common.accountBannedDesc') }}</p>
-      <p v-if="banReason" class="alert alert-error">
-        {{ t('common.accountBannedReason', { reason: banReason }) }}
-      </p>
+      <Transition name="notice">
+        <p v-if="banReason" class="alert alert-error">
+          {{ t('common.accountBannedReason', { reason: banReason }) }}
+        </p>
+      </Transition>
       <UiButton to="/" variant="secondary">{{ t('common.backHome') }}</UiButton>
     </div>
 
@@ -211,16 +217,20 @@ async function submit() {
       </div>
 
       <UiCard tag="form" pad="md" class="form" @submit.prevent="submit">
-        <p v-if="makerStatus === 'waiting'" class="alert" role="status">
-          {{ t('publish.waitingMaker') }}
-        </p>
-        <p v-else-if="makerStatus === 'received'" class="alert alert-success" role="status">
-          {{ t('publish.makerReceived') }}
-        </p>
-        <p v-else-if="makerStatus === 'restored'" class="alert alert-success" role="status">
-          {{ t('publish.makerRestored') }}
-        </p>
-        <p v-if="makerError" class="alert alert-error" role="alert">{{ makerError }}</p>
+        <Transition name="notice">
+          <p v-if="makerStatus === 'waiting'" class="alert" role="status">
+            {{ t('publish.waitingMaker') }}
+          </p>
+          <p v-else-if="makerStatus === 'received'" class="alert alert-success" role="status">
+            {{ t('publish.makerReceived') }}
+          </p>
+          <p v-else-if="makerStatus === 'restored'" class="alert alert-success" role="status">
+            {{ t('publish.makerRestored') }}
+          </p>
+        </Transition>
+        <Transition name="notice">
+          <p v-if="makerError" class="alert alert-error" role="alert">{{ makerError }}</p>
+        </Transition>
 
         <PackDropzone :has-pack="Boolean(checkedPack)" @loaded="onFileLoaded" />
 
@@ -259,11 +269,14 @@ async function submit() {
         <div class="disclaimer-box">
           <div class="disclaimer-title">{{ t('publish.disclaimerTitle') }}</div>
           <label class="checkbox-row">
-            <input
-              v-model="agreeDisclaimer"
-              type="checkbox"
-              data-testid="publish-disclaimer"
-            />
+            <span class="checkbox-mark">
+              <input
+                v-model="agreeDisclaimer"
+                type="checkbox"
+                data-testid="publish-disclaimer"
+              />
+              <Icon name="check" :size="12" />
+            </span>
             <span>
               {{ t('publish.disclaimerText') }}
               <span class="disclaimer-links">
@@ -281,7 +294,9 @@ async function submit() {
           </label>
         </div>
 
-        <p v-if="submitError" class="alert alert-error" role="alert">{{ submitError }}</p>
+        <Transition name="notice">
+          <p v-if="submitError" class="alert alert-error" role="alert">{{ submitError }}</p>
+        </Transition>
 
         <div class="submit-row">
           <UiButton to="/" variant="secondary">{{ t('common.cancel') }}</UiButton>
@@ -420,11 +435,6 @@ async function submit() {
   line-height: 1.55;
   color: var(--text-2);
   cursor: pointer;
-}
-
-.checkbox-row input {
-  margin-top: 3px;
-  flex: none;
 }
 
 .disclaimer-links {
