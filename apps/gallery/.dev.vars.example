@@ -1,5 +1,5 @@
-# Copy to .dev.vars for `wrangler dev` (.dev.vars is git-ignored). Production values are set with
-# `wrangler secret put <NAME>` instead.
+# Copy to .dev.vars for `wrangler dev` (.dev.vars is git-ignored). Use local credentials only.
+# Set production secrets separately with `pnpm provision`.
 
 # GitHub OAuth App (Settings → Developer settings → OAuth Apps). For local development, create a
 # separate app whose callback URL is http://localhost:8787/api/auth/callback
@@ -9,7 +9,7 @@ GITHUB_CLIENT_SECRET=
 # Signs session cookies. Any long random string, e.g. `openssl rand -base64 32`.
 SESSION_SECRET=
 
-# Comma-separated immutable numeric GitHub user IDs with admin rights (overrides wrangler.jsonc).
+# Comma-separated immutable numeric GitHub user IDs with admin rights.
 # Find your GitHub numeric ID via https://api.github.com/users/<login> ("id" field).
 ADMIN_GITHUB_IDS=
 
@@ -23,11 +23,11 @@ ADMIN_GITHUB_IDS=
 # RATE_LIMIT_LOGIN=20
 
 # Origins allowed to fetch packs cross-origin (the bot-avatar playground; overrides wrangler.jsonc).
-# PLAYGROUND_ORIGINS=https://bot-avatar.com,http://localhost:5173
+PLAYGROUND_ORIGINS=https://bot-avatar.com,http://localhost:5173,http://127.0.0.1:5173
 
 # Extra origins allowed to make write requests (the gallery front end's Vite dev server, if it
 # proxies /api to wrangler dev from another port).
-# APP_ORIGINS=http://localhost:5174
+APP_ORIGINS=http://localhost:5174,http://127.0.0.1:5174
 
 # Local only: enables POST /api/dev/login {"login":"name"} to sign in without GitHub.
 # Never set this in production.

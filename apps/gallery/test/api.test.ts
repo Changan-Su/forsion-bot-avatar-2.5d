@@ -773,8 +773,11 @@ describe('pack CORS', () => {
     expect(allowed.headers.get('access-control-allow-origin')).toBe('https://bot-avatar.com');
     expect(allowed.headers.get('vary')).toContain('Origin');
 
-    const dev = await call(a.packUrl, { origin: 'http://localhost:5173' });
-    expect(dev.headers.get('access-control-allow-origin')).toBe('http://localhost:5173');
+    for (const origin of ['http://localhost:5173', 'http://127.0.0.1:5173']) {
+      const dev = await call(a.packUrl, { origin });
+      expect(dev.status).toBe(200);
+      expect(dev.headers.get('access-control-allow-origin')).toBe(origin);
+    }
 
     const other = await call(a.packUrl, { origin: 'https://evil.example' });
     expect(other.status).toBe(200);

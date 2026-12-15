@@ -23,6 +23,7 @@ apps/gallery/
 │   └── shared/
 │       ├── types.ts       API 请求/响应类型（前后端共用）
 │       └── validate.ts    pack、rig/meta 复杂度与元数据校验规则（前后端共用）
+├── scripts/provision.mjs  生产 D1、迁移、密钥和可选部署
 ├── web/                   Vue 3 + Vite SPA 前端（复用 @bot-avatar/ui 与 @bot-avatar/core）
 ├── migrations/            D1 迁移（0001_init.sql、0002_security_hardening.sql、0003_avatar_origin_tags.sql）
 ├── dist/                  前端构建产物（由 pnpm build 生成，已 git-ignore）
@@ -31,15 +32,18 @@ apps/gallery/
 
 ## 本地开发
 
-需要 Node 22+ 和 pnpm。命令既可在仓库根目录执行，也可进入 `apps/gallery/` 执行：
+需要 Node 22.19+ 和 pnpm。以下开发命令在仓库根目录执行。
 
 ```sh
 # 在仓库根目录
 pnpm install
-cp apps/gallery/.dev.vars.example apps/gallery/.dev.vars   # 填写下方“配置”一节里的值
+cp -n apps/gallery/.dev.vars.example apps/gallery/.dev.vars  # 填写本地 SESSION_SECRET，保留已有配置
+pnpm build:gallery                                        # wrangler dev 需要 dist/
 pnpm --filter bot-avatar-gallery db:migrate:local          # = wrangler d1 migrations apply bot-avatar-gallery --local
-pnpm dev:gallery                                           # = wrangler dev，默认 http://localhost:8787
+pnpm dev:gallery                                           # 默认 http://localhost:8787
 ```
+
+请用 `pnpm dev:gallery`（或在子目录运行 `pnpm dev`）启动 Worker。脚本传入 `wrangler dev --infer-origin-from-routes=false`，保留浏览器请求的本地主机和端口。直接执行 `wrangler dev` 会从生产路由推断域名，导致回环登录被拒绝、OAuth 回调指向生产站点。
 
 若需要前端热更新（HMR），另开一个终端运行：
 
@@ -47,11 +51,28 @@ pnpm dev:gallery                                           # = wrangler dev，�
 pnpm dev:gallery:web   # Vite dev server（http://localhost:5174），自动代理 /api 到 127.0.0.1:8787
 ```
 
-此时记得在 `apps/gallery/.dev.vars` 中添加 `APP_ORIGINS=http://localhost:5174,http://127.0.0.1:5174`，使写请求通过同源 CSRF 校验。
+示例已配置 5174 的写请求和 5173 的 pack 读取。已有 `apps/gallery/.dev.vars` 的开发者请核对这两行，修改后重启 Wrangler。
 
-本地 D1 数据存放在 `apps/gallery/.wrangler/state/`（已 git-ignore），删掉该目录即可清空数据。
+```dotenv
+APP_ORIGINS=http://localhost:5174,http://127.0.0.1:5174
+PLAYGROUND_ORIGINS=https://bot-avatar.com,http://localhost:5173,http://127.0.0.1:5173
+```
 
-没有配置 GitHub OAuth App 时，可以在 `apps/gallery/.dev.vars` 里设置 `DEV_LOGIN=1`，然后用页面顶栏的「开发登录」按钮或 `curl` 直接登录任意用户名（**仅在 `localhost`/`127.0.0.1` 回环主机生效，生产环境切勿设置**）：
+本机双向联调时，给两站分别指定对方的地址。用下面的命令构建并启动 Gallery，再在另一个终端启动 Playground。
+
+```sh
+VITE_PLAYGROUND_ORIGIN=http://localhost:5173 pnpm build:gallery
+pnpm dev:gallery
+
+# 另一个终端
+VITE_GALLERY_ORIGIN=http://localhost:8787 pnpm dev
+```
+
+从 8787 的公开作品详情点击导入，确认 5173 的 Playground 显示预览。也可在网络面板检查 pack 请求返回 200 且 `Access-Control-Allow-Origin` 与请求来源相同。使用 5174 的热更新页面时，把 `VITE_GALLERY_ORIGIN` 中的 8787 改为 5174，并在启动 Gallery 的 Vite 服务时同样传入 `VITE_PLAYGROUND_ORIGIN`。
+
+本地 D1 数据存放在 `apps/gallery/.wrangler/state/`（已 git-ignore）。`preview_database_id` 固定为原全零 ID，供本地迁移和开发服务器使用。开通脚本只替换生产 `database_id`，请保留本地 ID 以继续使用已有迁移和作品。
+
+没有配置 GitHub OAuth App 时，可以在 `apps/gallery/.dev.vars` 里设置 `DEV_LOGIN=1`，然后用 5174 热更新页面顶栏的「开发登录」按钮（构建版不显示）或 `curl` 直接登录任意用户名（**仅在 `localhost`/`127.0.0.1` 回环主机生效，生产环境切勿设置**）：
 
 ```sh
 curl -c cookies.txt -H 'Origin: http://localhost:8787' -H 'content-type: application/json' \
@@ -65,7 +86,7 @@ curl -c cookies.txt -H 'Origin: http://localhost:8787' -H 'content-type: applica
 ```sh
 pnpm typecheck          # 检查 @bot-avatar/ui、playground 和 gallery（含 Worker 与 web）
 pnpm build:gallery      # 构建前端到 apps/gallery/dist
-pnpm test:gallery       # 先构建前端，再跑 workerd 后端/SPA 测试与 web 前端单测
+pnpm test:gallery       # 先构建前端，再跑开通脚本、workerd 后端/SPA 和 web 前端测试
 ```
 
 ## 配置
@@ -76,12 +97,12 @@ pnpm test:gallery       # 先构建前端，再跑 workerd 后端/SPA 测试与 
 
 | 字段 | 值 |
 | --- | --- |
-| Homepage URL | 站点地址，例如 `https://gallery.example.com` |
-| Authorization callback URL | `https://<站点域名>/api/auth/callback` |
+| Homepage URL | `https://gallery.bot-avatar.com/` |
+| Authorization callback URL | `https://gallery.bot-avatar.com/api/auth/callback` |
 
 若 OAuth 平台审核或应用简介需填写法律条款地址，本站内置公开页面：
-- **服务条款（Terms of Service）**：`https://<站点域名>/terms`（旧路径 `/rules` 自动重定向至此）
-- **隐私政策（Privacy Policy）**：`https://<站点域名>/privacy`
+- **服务条款（Terms of Service）**：`https://gallery.bot-avatar.com/terms`（旧路径 `/rules` 自动重定向至此）
+- **隐私政策（Privacy Policy）**：`https://gallery.bot-avatar.com/privacy`
 
 本地开发建议**另建一个** OAuth App，回调地址填 `http://localhost:8787/api/auth/callback`（GitHub 一个 OAuth App 只能填一个回调地址）。
 
@@ -95,30 +116,113 @@ pnpm test:gallery       # 先构建前端，再跑 workerd 后端/SPA 测试与 
 | `GITHUB_CLIENT_SECRET` | secret | OAuth App 的 Client secret |
 | `SESSION_SECRET` | secret | 签名 cookie 的密钥，至少 16 个字符，建议 `openssl rand -base64 32` |
 | `ADMIN_GITHUB_IDS` | var 或 secret | 管理员的不可变 GitHub 数字用户 ID，逗号分隔（可通过 `https://api.github.com/users/<login>` 查看 `id`） |
-| `PLAYGROUND_ORIGINS` | var | 允许跨域读取 pack 的源（bot-avatar playground），逗号分隔。默认 `https://bot-avatar.com` 和 `http://localhost:5173` |
+| `PLAYGROUND_ORIGINS` | var | 允许跨域读取 pack 的源（bot-avatar playground），逗号分隔。生产只允许 `https://bot-avatar.com` |
 | `APP_ORIGINS` | var（可选） | 除站点自身外，允许发起写请求的源。只在前端由另一个端口的 Vite dev server 代理 `/api` 时需要 |
 | `DEV_LOGIN` | 仅本地 | `1` 时仅在 `localhost`/`127.0.0.1` 回环主机上开启 `POST /api/dev/login`。**生产环境不要设置** |
 | `RATE_LIMIT_PUBLISH` / `_EDIT` / `_REPORT` / `_LIKE` / `_LOGIN` | var（可选） | 覆盖默认固定窗口限流阈值（正整数） |
 | `AVATAR_DAILY_QUOTA` / `AVATAR_TOTAL_QUOTA` | var（可选） | 覆盖单用户 24 小时发布上限（默认 10）与账号总角色数上限（默认 50） |
 
-本地写在 `apps/gallery/.dev.vars` 里；线上在 `apps/gallery/` 目录用 wrangler 设置：
+本地凭据放在被忽略的 `apps/gallery/.dev.vars` 中。生产开通脚本把前四项都写成 Worker secret。保持 `wrangler.jsonc` 的 `vars` 中没有同名项，特别是 `ADMIN_GITHUB_IDS`。生产保持 `APP_ORIGINS` 未设置，仅允许同源写入。
+
+### 3. 前端构建变量
+
+Gallery 主页为 `https://gallery.bot-avatar.com`，Playground 为 `https://bot-avatar.com`。Vite 在构建时把下列公开值写入浏览器代码。用环境变量传给 `pnpm build` 或 `pnpm provision --deploy`，不要在其中放密钥。
+
+| 变量 | 默认值 | 用途 |
+| --- | --- | --- |
+| `VITE_PLAYGROUND_ORIGIN` | `https://bot-avatar.com` | Gallery 的导入目标，也信任该源发来的 Maker 消息 |
+| `VITE_PLAYGROUND_ORIGINS` | 空 | 额外信任的 Maker 来源，以逗号分隔。Gallery 的 Vite 开发服务器还自动信任两个 5173 回环来源 |
+| `VITE_GALLERY_ORIGIN`（在 Playground 构建时设置） | `https://gallery.bot-avatar.com` | Maker 打开的发布站点和 Playground 信任的 pack 来源 |
+
+前端消息来源和 Worker 的 pack 跨域读取白名单 `PLAYGROUND_ORIGINS` 分开配置。改域名时同步检查这两处、另一站的构建值、Worker 自定义域和 OAuth 回调，重新构建并发布受影响的站点。
+
+## 生产上线
+
+Gallery 使用独立 Worker `bot-avatar-gallery`，通过自定义域 `gallery.bot-avatar.com` 同源提供 SPA 和 API。角色包和缩略图都存入同名 D1，**不使用 R2**。根目录的 Playground 发布流程不部署 Gallery。
+
+### 一键开通
+
+在仓库根目录安装依赖后，进入 `apps/gallery/`。下面是可分别选用的命令。
 
 ```sh
 cd apps/gallery
-wrangler secret put GITHUB_CLIENT_ID
-wrangler secret put GITHUB_CLIENT_SECRET
-wrangler secret put SESSION_SECRET
-wrangler secret put ADMIN_GITHUB_IDS    # 或写入 wrangler.jsonc 的 vars
+pnpm provision --dry-run --deploy  # 离线查看计划，无需登录，不执行 CLI 或改文件
+pnpm provision                     # 逐步确认，开通资源，默认不发布应用代码
+pnpm provision --deploy            # 开通后构建 dist，再确认部署
 ```
 
-### 3. 部署
+- 开通脚本显式指定 `apps/gallery/wrangler.jsonc` 和顶层环境 `--env=""`，忽略 `CLOUDFLARE_ENV`、`WRANGLER_CI_OVERRIDE_NAME` 和 `.wrangler/deploy/config.json` 的重定向。密钥与部署的目标固定为 `bot-avatar-gallery`。
+- 默认部署需要非 CI 环境的交互式终端。请保留标准输入和输出，逐项核对 Wrangler 的域名绑定和 DNS 冲突提示。CI 即使提供终端也可能自动接受冲突，因此在 CI 中未传 `--yes` 的 `--deploy` 会在开通前停止。
+- `--yes` 跳过写入确认。**与 `--deploy` 同用时，Wrangler 可自动覆盖已有域名绑定和冲突的 DNS 记录。** 仅在已经核对账号、DNS、迁移和恢复点时使用。缺少的凭据仍需提供，无终端时请通过安全的环境变量注入。
+- 脚本用 `wrangler secret list` 检查上表前四项，默认跳过已存在的项。优先读同名环境变量，缺少 OAuth 凭据和管理员 ID 会提示无回显输入。若未提供 `SESSION_SECRET`，需要写入时自动生成 32 字节随机值。值仅经 stdin 传给 `wrangler secret put`，不要把生产密钥放入命令行、配置文件或 `.dev.vars`。
+- 脚本先收集并校验本次要写入的全部密钥，再逐项写入。`ADMIN_GITHUB_IDS` 只接受逗号分隔的正整数，格式错误会在写入任何密钥前中止。留空会警告并跳过该项，保留已有值。**没有管理员将无人能审核，请在开放投稿前补齐并验证。**
+- `--force` 允许覆盖所有已有密钥。未提供原 `SESSION_SECRET` 时会重新生成，导致已有会话失效。首次写密钥时 Wrangler 可能创建占位 Worker，修改密钥也可能立即更新现有线上版本。即使未传 `--deploy`，也应先记录当前版本。
+- 同一工作区只允许一个开通进程。脚本在每次确认后、写入前重新查询密钥，跳过确认期间新增的项。Wrangler 的查询与写入分两次执行，请避免同时从其他工作区、CI 或控制台改动同一 Worker 的密钥。
+- 正常结束、取消或报错都会释放锁。如果进程被强制终止，确认当前工作区已无开通进程后，可在 `apps/gallery/` 执行 `rmdir .wrangler/provision.lock` 清理遗留的空锁目录。
+- 回答否或命令失败会中止后续步骤，已完成的操作保留。处理问题后可直接重跑，通常无需 `--force`。
 
-```sh
-cd apps/gallery
-wrangler d1 create bot-avatar-gallery   # 把输出的 database_id 填进 apps/gallery/wrangler.jsonc
-pnpm db:migrate:remote
-pnpm deploy                             # 先构建前端，再 wrangler deploy
-```
+### 上线顺序
+
+1. 确认 `bot-avatar.com` 所在 zone 与 Worker 在同一 Cloudflare 账号下。检查 `gallery` 的 DNS 冲突、TLS 和别名策略。按上表手动创建独立的生产 GitHub OAuth App，准备凭据和审核员的数字 ID，核对条款、隐私和审核流程。
+2. 选定发布提交，确认 CI 通过。在仓库根目录执行 `pnpm install --frozen-lockfile`、`pnpm --dir apps/gallery typecheck` 和 `pnpm --dir apps/gallery test`。确认生产构建变量无本地覆盖，线上未配置 `DEV_LOGIN`。
+3. 进入 `apps/gallery/`，用 `pnpm exec wrangler login` 登录。先核对 `whoami` 列出的账号与 `bot-avatar.com` 所在 zone 的账号 ID，把下方占位符替换为核对过的 ID 并导出。如果 `wrangler.jsonc` 中的 `account_id` 与它不一致，停止操作。已有 Worker 时再列出部署，记录生产账号 ID 和当前稳定的 **Version ID**。
+
+   ```sh
+   pnpm exec wrangler whoami --config wrangler.jsonc --env="" --env-file scripts/wrangler-empty.env
+   export CLOUDFLARE_ACCOUNT_ID='<已核对的生产账号 ID>'
+   pnpm exec wrangler deployments list --config wrangler.jsonc --env="" --env-file scripts/wrangler-empty.env --name bot-avatar-gallery
+   ```
+
+4. 运行 `pnpm provision`，核对脚本打印的账号。仅当 `DB.database_id` 为全零占位时，脚本才按名称复用或创建 D1 并写回真实 ID。已有真实 ID 时，目标账号下的 `bot-avatar-gallery` 必须与该 ID 匹配。查不到同名库或 ID 不符时，脚本会在建库、改绑和迁移前停止，`--force` 和 `--yes` 也不会绕过检查。请核对账号、库名和发布记录，勿清空 ID 重试。
+
+   记录生产 `database_id`。已有库在确认列出迁移前，另开终端进入同一目录，按第 3 步重新核对并导出同一账号 ID，确认恢复窗口并记录迁移前书签。必要时先备份。
+
+   ```sh
+   pnpm exec wrangler d1 time-travel info bot-avatar-gallery --config wrangler.jsonc --env="" --env-file scripts/wrangler-empty.env
+   ```
+
+5. `migrations list --remote` 可能初始化迁移记录表。核对待执行项按 `0001_init.sql` → `0002_security_hardening.sql` → `0003_avatar_origin_tags.sql` 排序，注意 0002 会重建举报表。脚本在列出前记录 `migrations/*.sql` 的文件名和 SHA-256 摘要，在应用前复核。若有变化，脚本停止，请重新核对后再运行。Wrangler 执行期间请保持迁移文件不变。迁移完成后脚本逐项设置密钥。可用以下命令复核无待执行项。
+
+   ```sh
+   pnpm exec wrangler d1 migrations list bot-avatar-gallery --remote --config wrangler.jsonc --env="" --env-file scripts/wrangler-empty.env
+   ```
+
+6. 两种发布方式都会先运行 `pnpm build` 生成 `dist/`，再运行 `wrangler deploy` 上传 Worker 和静态资源。**从开始构建到上传完成，请勿在同一工作区同时运行本地联调构建或测试**，这些命令会重写 `dist/`。
+
+   - 第 4 步使用 `pnpm provision --deploy` 时，脚本在构建后记录 `dist/` 下全部文件的相对路径和 SHA-256 摘要，确认后在启动 Wrangler 前复核。如有增删或内容变化，脚本会停止部署。结束其他构建后重新运行即可。成功后无需重复发布。
+   - 分步发布时，核对 `wrangler.jsonc` 的 D1 ID 和域名，清除 `WRANGLER_CI_OVERRIDE_NAME` 并核对账号，在非 CI 的交互终端执行 **`pnpm run deploy`**。该命令直接构建和部署，跳过开通脚本的复核。按需单独构建和发布 Playground。
+7. 记录新版本 ID，确认自定义域 DNS 和 HTTPS 正常，完成以下冒烟检查后再对外开放。
+
+### 上线后冒烟检查
+
+- [ ] 打开首页、直达作品详情并刷新，检查 `/terms`、`/privacy`、`/rules` 跳转、未知页面及 API 404。
+- [ ] 用真实 GitHub 账号完成授权、取消和退出，检查 HTTPS 会话 Cookie 的 Secure、HttpOnly 和 SameSite，核对 `/api/me` 的管理员标记。确认无开发登录按钮，同源 POST `/api/dev/login` 返回 404。
+- [ ] 从 Maker 进入发布页，跨登录保留暂存包，验证原创和同人归属、声明、发布、搜索、编辑、点赞、缩略图和下载。反向导入 Playground 并预览，确认只有生产来源能跨域读取 pack。
+- [ ] 用受控测试作品核对举报去重、管理员处理或忽略、隐藏、下架与恢复。下架后匿名新请求应得到缩略图 404、pack 410。封禁与解封、删除留证、限流和配额在隔离环境验证。
+
+### 回滚
+
+先暂停写入，记录故障版本 ID、数据库状态及时间。在 `apps/gallery/` 按[上线顺序](#上线顺序)第 3 步复核身份，重新导出发布时记录的 `CLOUDFLARE_ACCOUNT_ID`。确认 `wrangler.jsonc` 的 `account_id`（如有）和 `DB.database_id` 与发布记录一致。换终端后重复核对。若账号、库 ID 或版本记录不匹配，停止恢复。
+
+1. **回滚 Worker**。先检查上个版本对当前表结构的兼容性。若兼容，替换下方版本 ID，执行后核对提示中的版本和密钥变化。Worker 回滚不会撤销 D1 迁移。首次部署若无旧版本，保持暂停，修复后重新发布。
+
+   ```sh
+   pnpm exec wrangler rollback '<上一稳定版本 ID>' --config wrangler.jsonc --env="" --env-file scripts/wrangler-empty.env --name bot-avatar-gallery
+   ```
+
+2. **按需恢复 D1**。先查询并保存恢复前的当前书签，核对恢复窗口和发布时记录的迁移前书签。
+
+   ```sh
+   pnpm exec wrangler d1 time-travel info bot-avatar-gallery --config wrangler.jsonc --env="" --env-file scripts/wrangler-empty.env
+   ```
+
+   **恢复会回退整库，目标时间之后的写入可能丢失**。确认影响后，填入迁移前书签并执行恢复，保存返回的恢复信息。
+
+   ```sh
+   pnpm exec wrangler d1 time-travel restore bot-avatar-gallery --bookmark='<迁移前书签>' --config wrangler.jsonc --env="" --env-file scripts/wrangler-empty.env
+   ```
+
+3. 让 Worker 版本与恢复后的表结构匹配，检查绑定、迁移记录、用户与作品数量，复测登录、列表、pack 和审核后再恢复写入。排查完成前避免重跑会再次应用问题迁移的开通脚本。
 
 ## 安全与审核设计
 
@@ -253,7 +357,8 @@ Publishing and the first edit of a legacy avatar require an explicit origin. Set
 
 ```sh
 pnpm install
-cp apps/gallery/.dev.vars.example apps/gallery/.dev.vars
+cp -n apps/gallery/.dev.vars.example apps/gallery/.dev.vars  # set a local SESSION_SECRET
+pnpm build:gallery
 pnpm --filter bot-avatar-gallery db:migrate:local
 pnpm dev:gallery        # wrangler dev on http://localhost:8787
 pnpm dev:gallery:web    # optional Vite HMR on http://localhost:5174 (set APP_ORIGINS in .dev.vars)
@@ -261,14 +366,14 @@ pnpm dev:gallery:web    # optional Vite HMR on http://localhost:5174 (set APP_OR
 
 Without a GitHub OAuth app, set `DEV_LOGIN=1` in `apps/gallery/.dev.vars` and sign in on `localhost`/`127.0.0.1` via the header's Dev Sign In modal or `POST /api/dev/login {"login":"alice"}` (loopback only; never set in production). Add the returned `githubId` to `ADMIN_GITHUB_IDS` to access `/admin`. Run `pnpm typecheck`, `pnpm build:gallery`, and `pnpm test:gallery` from the repo root to verify the Worker, D1 migrations, SPA fallback, and web unit tests.
 
-**GitHub OAuth App & secrets:** set the Homepage URL to `https://<your domain>` and the callback URL to `https://<your domain>/api/auth/callback` (use a separate OAuth app with `http://localhost:8787/api/auth/callback` for local dev). Public OAuth legal pages are served at `https://<your domain>/terms` (Terms of Service; legacy `/rules` redirects here) and `https://<your domain>/privacy` (Privacy Policy), both linked from the global site footer and publish page. No scopes are requested; the access token is used once and never stored. Set `GITHUB_CLIENT_ID`, `GITHUB_CLIENT_SECRET`, and `SESSION_SECRET` (32+ random bytes) via `wrangler secret put` in `apps/gallery/`. Configure vars:
+**GitHub OAuth App & secrets:** set the Homepage URL to `https://gallery.bot-avatar.com/` and the callback URL to `https://gallery.bot-avatar.com/api/auth/callback` (use a separate OAuth app with `http://localhost:8787/api/auth/callback` for local dev). Public OAuth legal pages are served at `https://gallery.bot-avatar.com/terms` (Terms of Service; legacy `/rules` redirects here) and `https://gallery.bot-avatar.com/privacy` (Privacy Policy), both linked from the global site footer and publish page. No scopes are requested; the access token is used once and never stored. Set `GITHUB_CLIENT_ID`, `GITHUB_CLIENT_SECRET`, and `SESSION_SECRET` (32+ random bytes) via `pnpm provision` in `apps/gallery/`. Other settings include
 - `ADMIN_GITHUB_IDS`: comma-separated immutable numeric GitHub user IDs with admin rights.
 - `PLAYGROUND_ORIGINS`: origins allowed to fetch packs cross-origin.
 - `APP_ORIGINS` (optional): extra origins allowed to send write requests (e.g., Vite dev server).
 - `RATE_LIMIT_*`, `AVATAR_DAILY_QUOTA`, `AVATAR_TOTAL_QUOTA` (optional): override default rate limits and quotas.
 - `DEV_LOGIN`: local loopback only.
 
-**Deploy:** inside `apps/gallery/`, run `wrangler d1 create bot-avatar-gallery`, put the `database_id` in `apps/gallery/wrangler.jsonc`, then run `pnpm db:migrate:remote` and `pnpm deploy`.
+**Deploy** from `apps/gallery/` with `pnpm provision --dry-run --deploy` for an offline preview, then `pnpm provision --deploy` to reuse or create D1, apply pending migrations, set missing secrets, build `dist/` and deploy. The zone must belong to the same Cloudflare account. Save the previous Worker version and a D1 Time Travel bookmark before changing production. Packs and thumbnails live in D1 only. See the [release checklist](#生产上线) and [rollback steps](#回滚).
 
 **Moderation, rate limits & quotas:**
 - Fixed-window D1 rate limits: publish (10/10m), edit (30/10m), report (10/1h), like (60/1m), login (20/1m per IP).

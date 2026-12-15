@@ -3,6 +3,7 @@
   "name": "bot-avatar-gallery",
   "main": "src/index.ts",
   "compatibility_date": "2026-12-09",
+  "routes": [{ "pattern": "gallery.bot-avatar.com", "custom_domain": true }],
   "assets": {
     // Built front end (generated into ./dist by `pnpm build`). Unknown paths fall back to index.html for the
     // SPA router, and /api/* always reaches the Worker first.
@@ -15,15 +16,15 @@
     {
       "binding": "DB",
       "database_name": "bot-avatar-gallery",
-      // Replace with the id printed by `wrangler d1 create bot-avatar-gallery` before deploying.
+      // `pnpm provision` replaces this placeholder with the production D1 ID.
       "database_id": "00000000-0000-0000-0000-000000000000",
+      // Keep local migrations and wrangler dev on the original local database after provisioning.
+      "preview_database_id": "00000000-0000-0000-0000-000000000000",
       "migrations_dir": "migrations"
     }
   ],
   "vars": {
     // Origins allowed to fetch packs cross-origin (the bot-avatar playground). Comma separated.
-    "PLAYGROUND_ORIGINS": "https://bot-avatar.com,http://localhost:5173,http://127.0.0.1:5173",
-    // Immutable numeric GitHub user IDs with admin rights. Comma separated. Can also be set as a secret.
-    "ADMIN_GITHUB_IDS": ""
+    "PLAYGROUND_ORIGINS": "https://bot-avatar.com"
   }
 }
