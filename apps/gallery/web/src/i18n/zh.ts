@@ -245,41 +245,41 @@ export const zh: Messages = {
   },
   terms: {
     title: '服务条款',
-    updated: '最近更新：2026 年 12 月',
+    updated: '最近更新：2026 年 12 月 15 日',
     s1Title: '一、服务说明与「按现状」免责声明',
     s1Body:
       'bot-avatar 角色社区是一个用于分享、在线预览及向 Playground 一键导入 bot-avatar 交互式角色包的开放社区平台。本站按「现状（AS-IS）」与「现有可用状态」提供服务，不对服务的持续可用性、数据永久留存或特定用途适用性作任何明示或暗示担保。请妥善保留你所创作角色包的本地 .json 备份。',
     s2Title: '二、账号责任、发布配额与频率限制',
     s2Body:
-      '发布、点赞与举报功能需使用有效的 GitHub 账号登录。你需对本人账号下的行为负责，不得使用自动化脚本刷量或绕过平台限流措施。为保障公共服务稳定可持续，平台实施固定窗口频率限制与单用户发布配额（滚动 24 小时最多发布 10 个角色，单账号累计最多保存 50 个角色）。',
+      '发布、点赞与举报需要登录 GitHub 账号。你须对账号下的操作负责，不得用脚本刷量或绕过限流。本站按固定时间窗口限制请求频率。默认每个账号最多保有 50 个作品，其中最近 24 小时内发布的最多 10 个。已删除的作品不计入配额。',
     s3Title: '三、原创与同人作品署名及平台展示许可',
     s3Body:
       '社区欢迎原创角色，也支持善意分享同人作品；发布同人或二次创作角色包时，请填写作品出处和角色名标签，并在简介或附加标签中注明原作者。你保留对上传内容原有的合法权利；点击发布即代表你确认有权分享该素材，并授予 bot-avatar 角色社区一项非独占、全球性、免费的许可，在作品存续期间托管该角色包、提取缩略图、公开展示，并向用户提供 .json 下载与 Playground 一键导入。',
     s4Title: '四、禁止发布的内容与技术规范',
     s4Body:
       '禁止上传色情低俗（NSFW）、血腥暴力、仇恨言论、骚扰攻击、违法违规内容、未经授权搬运的付费素材或原作者明确禁止转载的作品，以及伪造或恶意构造的数据。技术规范上，平台仅接收符合 bot-avatar-pack v1 格式、总大小不超过 1 MB 且图层为内联 data:image/(webp|png|jpeg);base64 的角色包，外链 URL、SVG 与脚本内容一律拒绝。',
-    s5Title: '五、举报审核、下架封禁与审核证据留存',
+    s5Title: '五、举报、审核与删除',
     s5Body:
-      '任何已登录用户均可就版权争议、不当内容或其他违规情形提交举报。管理员核实后可对角色执行隐藏待审、永久下架或恢复上架，并对严重或屡次违规账号执行封禁（停用一切写操作权限）。为保护审核审计证据链完整，处于隐藏待审、已下架状态或存在举报记录的作品，作者侧将锁定不可编辑或删除。',
+      '已登录且未被封禁的用户可以举报版权争议、不当内容或其他违规行为。管理员可隐藏作品待审或将其下架，也可封禁严重或屡次违规的账号。作品被隐藏或下架后，管理员可以恢复公开。在恢复前，作者不能修改或删除作品。仍公开但有举报记录的作品，作者可以修改，但不能自行删除。每次修改都会生成新的内容版本。管理员删除作品后，本站仍保留举报记录。',
   },
   privacy: {
     title: '隐私政策',
-    updated: '最近更新：2026 年 12 月',
-    s1Title: '一、GitHub OAuth 登录与账号存储字段',
+    updated: '最近更新：2026 年 12 月 15 日',
+    s1Title: '一、GitHub 登录与账号资料',
     s1Body:
-      '本站登录采用 GitHub OAuth 且仅请求空权限范围（empty scope，仅公开资料）——不会申请读取你的电子邮箱、私有仓库或组织权限。在登录回调瞬间，服务端仅使用一次短期 access_token 调用 GET https://api.github.com/user 读取公开资料，随后立即丢弃该令牌，绝不在数据库或 Cookie 中保存。Cloudflare D1 的 users 表仅保存不可变的 GitHub 数字用户 ID（github_id）、用户名（login）、公开头像链接（avatar_url）、首次登录时间戳（created_at）以及（如发生违规处罚时的）封禁时间与原因。',
-    s2Title: '二、角色包、互动数据与审核审计快照',
+      '本站通过 GitHub OAuth 登录，权限范围为空，不申请邮箱、私有仓库或组织权限。登录回调时，服务器仅用访问令牌读取一次公开资料，随后丢弃令牌，不写入数据库或 Cookie。Cloudflare D1 保存站内用户 ID、GitHub 数字 ID、用户名、公开头像地址、首次登录时间及封禁时间和原因（如有）。展示作者头像时，你的浏览器直接从 GitHub 提供的地址加载图片。',
+    s2Title: '二、作品、点赞与举报',
     s2Body:
-      '当你发布角色、点赞或提交举报时，D1 数据库（avatars、avatar_tags、likes）会保存角色包 JSON、提取的内联缩略图、名称、简介、角色归属、规范化标签、时间戳及点赞关联。已发布的角色包及作者的 GitHub 用户名与公开头像属于公开信息，供访客浏览、下载或导入 Playground。提交举报时，reports 表会记录举报人 ID、原因、补充说明、作品版本号以及目标角色 ID、名称与作者 ID 快照；即使作品后续被删除，举报审计快照仍会保留以防篡改。',
-    s3Title: '三、必要功能性 Cookie 与本地存储（零追踪）',
+      'D1 保存作品和作者的站内 ID、名称、简介、角色包 JSON 及大小、缩略图、原创声明（is_original）、作品出处（source_tag）、角色名（character_tag）、规范化标签、状态、点赞计数、内容版本号（content_version）及创建和更新时间。点赞记录关联用户 ID、作品 ID 和点赞时间。公开作品会显示作者的 GitHub 用户名和头像，访客可以下载角色包或导入 Playground。举报记录包含举报 ID、举报人 ID、原因、补充说明、处理状态、提交时间，以及举报时的作品 ID、名称、版本号和作者 ID。管理员删除作品后，本站仍保留这些举报记录供审核，不保留完整的旧角色包。',
+    s3Title: '三、Cookie 与浏览器存储',
     s3Body:
-      '本站不使用任何广告 Cookie、第三方统计分析或跨站追踪脚本，仅使用维持功能所必需的存储项：（1）gallery_session：HttpOnly、Secure、SameSite=Lax 的 HMAC-SHA256 签名会话 Cookie，仅含站内用户 ID 与 30 天过期时间；（2）gallery_oauth_state：作用域限定为 /api/auth、有效期 10 分钟的签名防伪 Cookie，用于防范 OAuth 登录 CSRF，回调校验后立即清除；（3）浏览器 localStorage 中的 bot-avatar:theme（深浅色主题）与 gallery-locale（语言偏好），以及 sessionStorage 中的 bot-avatar-gallery:pending-maker-pack（仅用于在跳转 GitHub 登录期间临时保留从 Playground Maker 传入的待发布角色包）。',
-    s4Title: '四、防刷限流、客户端 IP 与托管基础设施',
+      '本站不使用广告 Cookie、第三方统计或跨站追踪。两个签名 Cookie 均设为 HttpOnly、SameSite=Lax，在 HTTPS 下启用 Secure。gallery_session 保存站内用户 ID 和过期时间，有效期 30 天，退出登录时清除。gallery_oauth_state 仅用于 /api/auth，含随机值、站内返回路径和过期时间，有效期 10 分钟，登录回调后清除。localStorage 中的 bot-avatar:theme（主题）和 gallery-locale（语言）会跨会话保留，直到你更改偏好或清除站点数据。sessionStorage 中的 bot-avatar-gallery:pending-maker-pack 在当前标签页暂存 Maker 传入的角色包，登录后仍可恢复。换用其他文件、发布成功或标签页会话结束时清除。',
+    s4Title: '四、托管、限流与 IP 地址',
     s4Body:
-      '本站后端接口、静态资源与数据库均托管于 Cloudflare Workers 与 Cloudflare D1，边缘节点会处理必要的标准网络元数据以承载请求并抵御网络滥用。在应用层，客户端 IP（CF-Connecting-IP）仅用于登录接口在 D1 rate_limits 表中执行 60 秒固定窗口防刷计数（login:ip:<ip>），不会与用户资料绑定，也不会记录浏览历史。',
-    s5Title: '五、数据控制、自助删除与联系方式',
+      '本站使用 Cloudflare Workers 和 D1。Cloudflare 处理提供服务和防止滥用所需的网络信息。D1 的 rate_limits 表按操作记录请求计数和重置时间。发布、编辑、点赞或取消点赞、举报按站内用户 ID 计数。登录限流以 60 秒为计数窗口，记录的键包含原始 IP 地址（无法获取时记为 unknown），不与账号关联。定时任务每天清理一次，最迟在记录过期后 24 小时内将其删除。',
+    s5Title: '五、管理数据与联系我们',
     s5Body:
-      '你可以随时点击退出登录（清除 gallery_session），也可在「我的角色」（/me）页面自助编辑或永久删除你发布的角色——删除操作会从 D1 中移除对应的角色包、缩略图、标签与点赞记录（若作品处于隐藏待审、已下架或存在举报记录，则按《服务条款》锁定以留存审核证据）。你也可随时在 GitHub 的 Settings -> Applications -> Authorized OAuth Apps 中撤销授权。如需咨询账号数据移除或提交审核申诉，请通过 github.com/Jaciezyt/bot-avatar 的 Issues 联系维护者。',
+      '你可以在「我的角色」中编辑公开作品，也可以删除没有举报记录的公开作品。删除会从 D1 移除角色包、缩略图、标签和点赞记录。你可以在 GitHub 设置的 Applications → Authorized OAuth Apps 中撤销授权。如需咨询账号数据删除或提出审核申诉，请通过 github.com/Jaciezyt/bot-avatar 的 Issues 联系维护者。请勿在公开讨论中提供敏感信息。',
   },
   notFound: {
     title: '404 — 页面不存在',

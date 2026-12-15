@@ -1,5 +1,8 @@
+import { createScheduledController } from 'cloudflare:test';
 import { env } from 'cloudflare:workers';
 import { beforeEach, describe, expect, it } from 'vitest';
+import worker from '../src/index';
+import { deleteExpiredRateLimits } from '../src/rate-limit';
 import type {
   AdminUserBanResponse,
   AvatarDetail,
@@ -721,6 +724,32 @@ describe('rate limiting and publish quotas', () => {
       expect((await json(over)).error.code).toBe('rate_limited');
       // Different IP is unaffected.
       expect((await call('/api/auth/login', { headers: ip2 })).status).toBe(302);
+    });
+  });
+
+  it('deletes expired IP and user counters through the reset boundary only', async () => {
+    const now = Date.now();
+    await env.DB.prepare(
+      `INSERT INTO rate_limits (key, count, reset_at) VALUES
+       ('login:ip:203.0.113.1', 3, ?), ('publish:u:1', 2, ?), ('edit:u:2', 4, ?)`,
+    ).bind(now - 1, now, now + 1).run();
+
+    await deleteExpiredRateLimits(env.DB, now);
+    const { results } = await env.DB.prepare('SELECT key, count, reset_at FROM rate_limits').all();
+    expect(results).toEqual([{ key: 'edit:u:2', count: 4, reset_at: now + 1 }]);
+  });
+
+  it('runs scheduled cleanup without lifting an active login limit', async () => {
+    await withEnv({ RATE_LIMIT_LOGIN: '1' }, async () => {
+      const headers = { 'cf-connecting-ip': '203.0.113.1' };
+      expect((await call('/api/auth/login', { headers })).status).toBe(302);
+      await env.DB.prepare("INSERT INTO rate_limits (key, count, reset_at) VALUES ('login:ip:203.0.113.2', 1, 0)").run();
+
+      await worker.scheduled(createScheduledController(), env);
+      expect(await env.DB.prepare('SELECT key FROM rate_limits').raw()).toEqual([['login:ip:203.0.113.1']]);
+      const blocked = await call('/api/auth/login', { headers });
+      expect(blocked.status).toBe(429);
+      expect(Number(blocked.headers.get('retry-after'))).toBeGreaterThan(0);
     });
   });
 

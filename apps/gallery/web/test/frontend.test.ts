@@ -335,8 +335,6 @@ describe('OAuth legal routes (/terms, /privacy, and legacy /rules redirect)', ()
     expect(t('publish.disclaimerTermsLink')).toBe('Terms of Service');
     expect(t('publish.disclaimerPrivacyLink')).toBe('Privacy Policy');
     expect(t('privacy.s1Body')).toContain('empty OAuth scope');
-    expect(t('privacy.s3Body')).toContain('gallery_session');
-    expect(t('privacy.s3Body')).toContain('bot-avatar-gallery:pending-maker-pack');
 
     setLocale('zh');
     expect(t('site.footerTerms')).toBe('服务条款');
@@ -345,12 +343,35 @@ describe('OAuth legal routes (/terms, /privacy, and legacy /rules redirect)', ()
     expect(t('publish.disclaimerPrivacyLink')).toBe('隐私政策');
   });
 
-  it('renders /terms and /privacy in cardless prose blog format with updated date under h1 and no footer buttons', async () => {
-    setLocale('zh');
+  it('discloses stored data, expiry and editing rights in both languages', () => {
+    for (const { privacy } of [en, zh]) {
+      for (const field of ['is_original', 'source_tag', 'character_tag', 'content_version']) {
+        expect(privacy.s2Body).toContain(field);
+      }
+      for (const item of [
+        'gallery_session', 'gallery_oauth_state', 'HttpOnly', 'SameSite=Lax',
+        'bot-avatar:theme', 'gallery-locale', 'bot-avatar-gallery:pending-maker-pack',
+      ]) {
+        expect(privacy.s3Body).toContain(item);
+      }
+      expect(privacy.s4Body).toContain('rate_limits');
+    }
+    expect(zh.privacy.s4Body).toContain('过期后 24 小时内');
+    expect(en.privacy.s4Body).toContain('within 24 hours of expiry');
+    expect(zh.terms.s5Body).toContain('作者可以修改，但不能自行删除');
+    expect(en.terms.s5Body).toContain('can edit it but cannot delete it');
+  });
+
+  it.each([
+    ['zh', '最近更新：2026 年 12 月 15 日'],
+    ['en', 'Last updated: December 15, 2026'],
+  ] as const)('renders cardless legal pages with the revision date under each %s title', async (locale, updated) => {
+    setLocale(locale);
     const privacyHtml = await renderToString(createSSRApp(PrivacyView));
     const termsHtml = await renderToString(createSSRApp(TermsView));
 
-    for (const html of [privacyHtml, termsHtml]) {
+    for (const [html, title] of [[privacyHtml, t('privacy.title')], [termsHtml, t('terms.title')]]) {
+      expect(html).toMatch(new RegExp('<h1[^>]*>' + title + '</h1>\\s*<p[^>]*class="updated"[^>]*>' + updated + '</p>'));
       expect(html).toContain('<article');
       expect(html).toContain('class="prose"');
       expect(html).not.toContain('class="card');
@@ -362,14 +383,6 @@ describe('OAuth legal routes (/terms, /privacy, and legacy /rules redirect)', ()
       expect((html.match(/<h2[\s>]/g) ?? []).length).toBe(5);
     }
 
-    expect(privacyHtml).toMatch(/<h1[^>]*>隐私政策<\/h1>\s*<p[^>]*class="updated"[^>]*>最近更新：2026 年 12 月<\/p>/);
-    expect(termsHtml).toMatch(/<h1[^>]*>服务条款<\/h1>\s*<p[^>]*class="updated"[^>]*>最近更新：2026 年 12 月<\/p>/);
-
-    setLocale('en');
-    const privacyEnHtml = await renderToString(createSSRApp(PrivacyView));
-    expect(privacyEnHtml).toMatch(
-      /<h1[^>]*>Privacy Policy<\/h1>\s*<p[^>]*class="updated"[^>]*>Last updated: December 2026<\/p>/,
-    );
-    expect(privacyEnHtml).toContain('1. GitHub OAuth Sign-In &amp; Account Data');
+    if (locale === 'en') expect(privacyHtml).toContain('1. GitHub OAuth Sign-In &amp; Account Data');
   });
 });

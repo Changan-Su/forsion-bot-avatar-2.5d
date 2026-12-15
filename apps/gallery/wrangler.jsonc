@@ -4,6 +4,7 @@
   "main": "src/index.ts",
   "compatibility_date": "2026-12-09",
   "routes": [{ "pattern": "gallery.bot-avatar.com", "custom_domain": true }],
+  "triggers": { "crons": ["0 0 * * *"] },
   "assets": {
     // Built front end (generated into ./dist by `pnpm build`). Unknown paths fall back to index.html for the
     // SPA router, and /api/* always reaches the Worker first.

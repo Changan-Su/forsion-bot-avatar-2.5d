@@ -243,41 +243,41 @@ export const en = {
   },
   terms: {
     title: 'Terms of Service',
-    updated: 'Last updated: December 2026',
+    updated: 'Last updated: December 15, 2026',
     s1Title: '1. Service Scope & "As-Is" Disclaimer',
     s1Body:
       'bot-avatar Gallery is an open community platform for sharing, previewing, and importing interactive character packs created for bot-avatar. The service is provided "AS IS" and "AS AVAILABLE" without warranties of any kind, whether express or implied, including continuous availability, data permanence, or fitness for a particular purpose. Please keep local .json backups of your creations.',
     s2Title: '2. Accounts, Quotas & Rate Limits',
     s2Body:
-      'Publishing, liking, and reporting require signing in with a valid GitHub account. You are responsible for actions taken under your account and must not abuse automated scripts or circumvent platform limits. To keep the service sustainable, accounts are subject to fixed-window rate limits and per-user publishing quotas (up to 10 newly published avatars per rolling 24 hours and 50 avatars total per account).',
+      'Publishing, liking, and reporting require a GitHub sign-in. You are responsible for activity on your account. Do not use scripts to inflate activity or bypass rate limits. We limit requests in fixed time windows. By default, each account can have up to 50 avatars, including up to 10 published in the past 24 hours. Deleted avatars no longer count toward either quota.',
     s3Title: '3. Original Works, Fan Creations & Platform License',
     s3Body:
       'Both original characters and fan works are welcome. When sharing fan art or derivative characters, tag the source work and character name, and credit the creator in the description or additional tags. You retain whatever rights you hold in your uploads; by publishing a pack, you confirm that you have the right or good-faith permission to share it, and you grant bot-avatar Gallery a non-exclusive, worldwide, royalty-free license to host, generate thumbnails from, publicly display, and distribute the .json pack for downloads and Playground imports while it remains published.',
     s4Title: '4. Prohibited Content & Technical Pack Rules',
     s4Body:
       'Do not upload sexually explicit (NSFW) imagery, gore or extreme violence, hate speech, harassment, illegal material, unauthorized re-uploads of paid or explicitly restricted assets, or deceptive/malicious payloads. Technically, only valid bot-avatar-pack v1 JSON files up to 1 MB with inline data:image/(webp|png|jpeg);base64 layers are accepted; external URLs, SVG, and scripts are rejected.',
-    s5Title: '5. Reporting, Moderation, Bans & Evidence Preservation',
+    s5Title: '5. Reporting, Moderation & Deletion',
     s5Body:
-      'Signed-in users may report packs for copyright concerns, inappropriate content, or other violations. Administrators may hide an avatar pending review, permanently remove it, restore it, or suspend/ban accounts for severe or repeated violations. To preserve the integrity of moderation audit trails, avatars that are hidden, removed, or associated with moderation report records are locked against author editing and deletion.',
+      'Signed-in users who are not banned can report copyright concerns, inappropriate content, or other violations. Administrators may hide avatars for review, take them down, or ban accounts for serious or repeated violations. Authors cannot edit or delete hidden or removed avatars until an administrator restores them to public view. If an avatar with a report history is still public, its author can edit it but cannot delete it. Each edit creates a new content version. We retain reports after an administrator deletes an avatar.',
   },
   privacy: {
     title: 'Privacy Policy',
-    updated: 'Last updated: December 2026',
+    updated: 'Last updated: December 15, 2026',
     s1Title: '1. GitHub OAuth Sign-In & Account Data',
     s1Body:
-      'Sign-in uses GitHub OAuth with an empty OAuth scope (public profile access only — we do not request your email address, private repositories, or organization permissions). During the OAuth callback, the short-lived GitHub access_token is used once to read GET https://api.github.com/user and is immediately discarded — it is never stored in our database or cookies. Our Cloudflare D1 users table stores only your immutable numeric GitHub user ID (github_id), username (login), public avatar URL (avatar_url), first sign-in timestamp (created_at), and administrative ban status or reason if moderated.',
-    s2Title: '2. User Content, Likes & Moderation Audit Snapshots',
+      'We use GitHub sign-in with an empty OAuth scope. We request no email, private repository, or organization permissions. During the callback, our server uses the access token once to read your public profile and discards it without storing it in the database or cookies. Cloudflare D1 stores your internal user ID, numeric GitHub ID, username, public avatar URL, first sign-in time, and any ban date and reason. Your browser loads author profile images directly from the URLs supplied by GitHub.',
+    s2Title: '2. Avatars, Likes & Reports',
     s2Body:
-      'When you publish, like, or report content, we store the character pack JSON, extracted inline thumbnail, name, description, character origin, normalized tags, timestamps, and like records in D1 (avatars, avatar_tags, likes). Published packs alongside your GitHub username and avatar are public by design so visitors can browse, download, or import them into Playground. When a report is submitted, D1 (reports) stores the reporter account, reason, optional details, content revision, and a snapshot of the target avatar ID, name, and author ID; report snapshots survive avatar deletion to maintain tamper-evident moderation audit records.',
-    s3Title: '3. Functional Cookies & Browser Storage (Zero Tracking)',
+      'D1 stores internal avatar and author IDs, the avatar name, description, pack JSON and size, thumbnail, originality declaration (is_original), source work (source_tag), character name (character_tag), normalized tags, status, like count, content version (content_version), and creation and update times. Likes link user and avatar IDs with a timestamp. Public avatars display the author’s GitHub username and profile image. Visitors can download packs or import them into Playground. Reports include the report and reporter IDs, reason, details, status, submission time, and the avatar ID, name, version, and author ID at the time of reporting. After an administrator deletes an avatar, we keep these reports for review without retaining the full old pack.',
+    s3Title: '3. Cookies & Browser Storage',
     s3Body:
-      'We use no advertising cookies, third-party analytics, or cross-site trackers. Only strictly necessary functional storage is used: (1) gallery_session — an HttpOnly, Secure, SameSite=Lax HMAC-SHA256 signed cookie holding your internal user ID and a 30-day expiry; (2) gallery_oauth_state — a 10-minute HttpOnly, Secure, SameSite=Lax signed cookie scoped to /api/auth to prevent OAuth CSRF, cleared upon callback; and (3) browser localStorage keys bot-avatar:theme (light/dark mode) and gallery-locale (UI language), plus temporary sessionStorage key bot-avatar-gallery:pending-maker-pack to retain an unsaved pack sent from Playground Maker across OAuth sign-in.',
-    s4Title: '4. Abuse Prevention, Client IP & Infrastructure',
+      'We use no advertising cookies, third-party analytics, or cross-site trackers. Both signed cookies use HttpOnly and SameSite=Lax, with Secure enabled over HTTPS. gallery_session holds your internal user ID and expiry time for up to 30 days and clears on sign-out. gallery_oauth_state is scoped to /api/auth and contains a random value, an on-site return path, and an expiry time. It expires after 10 minutes and clears on callback. Your theme (bot-avatar:theme) and language (gallery-locale) persist in localStorage across sessions until you change them or clear site data. The sessionStorage key bot-avatar-gallery:pending-maker-pack holds a pack from Maker in this tab, even after sign-in. It clears when you load another file, publish successfully, or end the tab session.',
+    s4Title: '4. Hosting, Rate Limits & IP Addresses',
     s4Body:
-      'The Gallery API, static SPA assets, and database run on Cloudflare Workers and Cloudflare D1, which process standard network metadata at the edge to route traffic and mitigate network abuse. At the application layer, your client IP address (CF-Connecting-IP) is used strictly to key short-lived 60-second fixed-window counters in D1 (rate_limits, login:ip:<ip>) on sign-in endpoints to prevent brute-force abuse, and is never linked to user profiles or browsing history.',
-    s5Title: '5. Your Controls, Content Deletion & Contact',
+      'We use Cloudflare Workers and D1. Cloudflare processes network information needed to serve requests and prevent abuse. The D1 rate_limits table stores request counts and reset times by action. Publishing, editing, liking or unliking, and reporting are counted by internal user ID. We count sign-in attempts in 60-second windows. The counter key contains the raw IP address (or unknown if unavailable) and is never linked to an account. A daily scheduled task deletes expired records within 24 hours of expiry.',
+    s5Title: '5. Managing Your Data & Contacting Us',
     s5Body:
-      'You can sign out at any time (clearing gallery_session) and edit or permanently delete your published avatars from My Avatars (/me) — deleting an avatar removes its pack, thumbnail, tags, and likes from D1 (subject to the moderation lock described in the Terms of Service when an item is hidden, removed, or tied to moderation reports). You may also revoke authorization in your GitHub account under Settings -> Applications -> Authorized OAuth Apps. For account data inquiries or moderation appeals, please open an issue on github.com/Jaciezyt/bot-avatar.',
+      'In My Avatars, you can edit public avatars and delete public avatars with no report history. Deletion removes the pack, thumbnail, tags, and likes from D1. You can revoke access in GitHub settings under Applications → Authorized OAuth Apps. For account data removal questions or moderation appeals, contact the maintainers through Issues at github.com/Jaciezyt/bot-avatar. Please keep sensitive information out of public discussions.',
   },
   notFound: {
     title: '404 — Page Not Found',

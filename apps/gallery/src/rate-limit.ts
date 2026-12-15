@@ -77,6 +77,11 @@ export async function enforceRateLimit(
   }
 }
 
+/** Use the same expiry boundary as the counter reset in enforceRateLimit. */
+export async function deleteExpiredRateLimits(db: D1Database, now = Date.now()): Promise<void> {
+  await db.prepare('DELETE FROM rate_limits WHERE reset_at <= ?').bind(now).run();
+}
+
 /**
  * Enforces per-user publish quotas: 24h rolling publish count and total avatars owned by the user.
  * Throws 429 `rate_limited` when exceeded.
