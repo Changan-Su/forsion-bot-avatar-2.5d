@@ -1,19 +1,17 @@
 import { spawnSync } from 'node:child_process';
 import { createHash, randomBytes } from 'node:crypto';
-import { lstatSync, mkdirSync, readdirSync, readFileSync, rmdirSync, writeFileSync } from 'node:fs';
+import { lstatSync, mkdirSync, readdirSync, readFileSync, rmdirSync } from 'node:fs';
 import { join, relative } from 'node:path';
 import { createInterface } from 'node:readline/promises';
 import { Writable } from 'node:stream';
 import { fileURLToPath } from 'node:url';
 import { parseArgs, stripVTControlCharacters } from 'node:util';
+import { checkDatabaseBinding, checkId, gallery, productionConfig } from './production-config.mjs';
 
-const gallery = 'bot-avatar-gallery';
-const configPath = new URL('../wrangler.jsonc', import.meta.url);
+const directory = fileURLToPath(new URL('../', import.meta.url));
 const migrationsPath = fileURLToPath(new URL('../migrations/', import.meta.url));
 const distPath = fileURLToPath(new URL('../dist', import.meta.url));
 const secrets = ['GITHUB_CLIENT_ID', 'GITHUB_CLIENT_SECRET', 'SESSION_SECRET', 'ADMIN_GITHUB_IDS'];
-const placeholder = '00000000-0000-0000-0000-000000000000';
-const uuid = /^[\da-f]{8}-(?:[\da-f]{4}-){3}[\da-f]{12}$/i;
 
 function parseList(output, command) {
   const rows = JSON.parse(output);
@@ -23,31 +21,10 @@ function parseList(output, command) {
   return rows;
 }
 
-function checkId(id) {
-  if (typeof id !== 'string' || !uuid.test(id) || id === placeholder) throw new Error('D1 返回的 database_id 无效。');
-  return id;
-}
-
 export function findDatabase(output) {
   const matches = parseList(output, 'd1 list').filter(db => db.name === gallery);
   if (matches.length > 1) throw new Error('找到多个同名 D1，请核对 Cloudflare 账号。');
   return matches.length ? checkId(matches[0].uuid) : null;
-}
-
-function parseGalleryConfig(source) {
-  // Mask comments, keeping string literals (including URLs) and offsets intact.
-  const masked = source.replace(/"(?:\\.|[^"\\])*"|\/\/[^\r\n]*|\/\*[\s\S]*?\*\//g,
-    token => token.startsWith('/') ? ' '.repeat(token.length) : token);
-  const config = JSON.parse(masked.replace(/"(?:\\.|[^"\\])*"|,(?=\s*[}\]])/g,
-    token => token === ',' ? '' : token));
-  const targets = [gallery, 'DB'];
-  const databases = config.d1_databases?.filter(db => targets.includes(db.binding) || targets.includes(db.database_name));
-  const database = databases?.[0];
-  if (config.name !== gallery || databases?.length !== 1 || database.binding !== 'DB' ||
-      database.database_name !== gallery || typeof database.database_id !== 'string' || !uuid.test(database.database_id)) {
-    throw new Error('请核对 wrangler.jsonc 的 Worker 名称和 DB 绑定，确保数据库名称与绑定唯一。');
-  }
-  return { masked, old: database.database_id, accountId: config.account_id, database, assets: config.assets };
 }
 
 // Match the Gallery binding's default flat migrations/*.sql layout.
@@ -75,23 +52,6 @@ function distSnapshot(directory) {
   }
   if (!files.includes('index.html')) throw new Error('dist 缺少 index.html，未部署 Gallery。');
   return fileSnapshot(directory, files.sort());
-}
-
-function checkDatabaseBinding(configured, found) {
-  if (configured !== placeholder && configured.toLowerCase() !== found?.toLowerCase()) {
-    throw new Error(`已配置的 database_id ${configured} 与目标账号中的 ${gallery}（${found ?? '未找到'}）不匹配。请核对账号、库名和 ID，已停止，未建库或改绑。`);
-  }
-}
-
-export function updateDatabaseId(source, id) {
-  checkId(id);
-  const { masked, old } = parseGalleryConfig(source);
-  checkDatabaseBinding(old, id);
-  if (old !== placeholder) return source;
-  const fields = [...masked.matchAll(/"database_id"\s*:\s*"([\da-f-]+)"/gi)].filter(m => m[1] === old);
-  if (fields.length !== 1) throw new Error('无法唯一定位 database_id，已停止。');
-  const start = fields[0].index + fields[0][0].lastIndexOf(old);
-  return source.slice(0, start) + id + source.slice(start + old.length);
 }
 
 // Wrangler 4.173.1 bundles ci-info 4.4.0. Its confirmation fallback accepts
@@ -136,11 +96,15 @@ async function prompt(label, hidden = false) {
   }
 }
 
-function printPlan({ force, deploy, yes }) {
-  console.log(`离线预演，不执行命令或改动文件。Wrangler 固定使用 Gallery 的 --config wrangler.jsonc --env=""。
+function printPlan({ force, deploy, yes, action }) {
+  if (action !== 'provision') {
+    console.log(`离线预演：${action}。不读取配置、不执行命令或改动文件。`);
+    return;
+  }
+  console.log(`离线预演，不执行命令或改动文件。从 wrangler.jsonc 生成临时生产配置，固定 --env=""。
 ${yes ? '跳过写入确认。' : '每次写入前需要确认。'}${yes && deploy ? '部署时 Wrangler 可自动覆盖冲突的域名绑定和 DNS 记录。' : ''}
 1. wrangler whoami --json 核对账号
-2. wrangler d1 list --json，已绑定的库必须名称和 ID 均匹配。仅全零占位时复用或创建（wrangler d1 create ${gallery}）并写回 ID
+2. wrangler d1 list --json，已绑定的库必须名称和 ID 均匹配。仅首次无绑定时复用或创建（wrangler d1 create ${gallery}），保存至 .d1.local.json
 3. 已有库先核对 Time Travel 恢复点，wrangler d1 migrations list ${gallery} --remote
    再次列出远端待执行项，与确认清单及本地 SQL 复核一致后才 wrangler d1 migrations apply ${gallery} --remote
 4. wrangler secret list，${force ? '覆盖已有项（未提供 SESSION_SECRET 时将重新生成并使原会话失效）' : '跳过已有项'}，校验后依次用 stdin 执行 wrangler secret put
@@ -156,29 +120,55 @@ const manual = `人工核对
   隐私 https://gallery.bot-avatar.com/privacy`;
 
 export async function provision(options, io = {}) {
+  const action = options.action ?? 'provision';
+  const recovery = action === 'rollback' || action === 'restore';
+  if (!['provision', 'deploy', 'migrate', 'import', 'info', 'list', 'rollback', 'restore'].includes(action) ||
+      (action !== 'provision' && (options.force || options.deploy)) || (recovery && options.yes)) {
+    throw new Error('无效的生产操作或参数，请核对 README。');
+  }
+  options = { ...options, action, recovery, deploy: action === 'deploy' || options.deploy };
   if (options['dry-run']) return printPlan(options);
-  // Atomically exclude other runs in this checkout, including during interactive prompts.
+
+  async function execute() {
+    const config = productionConfig({ cwd: io.cwd ?? directory, git: io.git });
+    try {
+      if (action === 'import') {
+        config.importLegacy();
+        console.log('旧绑定已保存到 .d1.local.json，模板已核对并恢复占位。');
+        return;
+      }
+      config.requireTemplate();
+      if (!config.id && action !== 'provision') throw new Error('未绑定生产 D1，请先运行 pnpm provision。');
+      await runProduction(options, config, io);
+    } finally {
+      config.cleanup();
+    }
+  }
+
+  // Time Travel info must also work while provision waits for the backup bookmark.
+  if (action === 'info') return execute();
   const lock = io.lock ?? new URL('../.wrangler/provision.lock', import.meta.url);
   mkdirSync(new URL('.', lock), { recursive: true });
   try {
     mkdirSync(lock);
   } catch (error) {
     if (error.code !== 'EEXIST') throw error;
-    throw new Error('开通锁已存在。请确认没有其他开通进程，再按 README 处理遗留锁。');
+    throw new Error('开通锁已存在。请确认没有其他生产操作，再按 README 处理遗留锁。');
   }
   try {
-    await provisionLocked(options, io);
+    await execute();
   } finally {
     rmdirSync(lock);
   }
 }
 
-async function provisionLocked(options, {
-  env = process.env, spawn = spawnSync, ask = prompt,
+async function runProduction(options, config, {
+  env = process.env, spawn = spawnSync, ask = prompt, cwd = directory,
   interactive = process.stdin.isTTY && process.stdout.isTTY,
   migrations = migrationsPath, dist = distPath,
-  read = () => readFileSync(configPath, 'utf8'), write = data => writeFileSync(configPath, data),
 }) {
+  const { action, recovery } = options;
+  if (recovery && (!interactive || isCI(env))) throw new Error('恢复需要非 CI 环境的交互式终端。');
   if (options.deploy && !options.yes && (!interactive || isCI(env))) {
     throw new Error('部署需要非 CI 环境的交互式终端以确认域名和 DNS 冲突，请勿重定向输入或输出。');
   }
@@ -195,8 +185,7 @@ async function provisionLocked(options, {
   }
 
   // Pin the checked config across prompts. Wrangler prioritizes account_id over the environment.
-  let source = read();
-  const { accountId: configuredAccount, database, assets } = parseGalleryConfig(source);
+  const { accountId: configuredAccount, database, assets } = config;
   if (options.deploy && !['./dist', 'dist'].includes(assets?.directory)) {
     throw new Error('请核对 assets.directory，开通脚本仅部署 dist 目录。');
   }
@@ -204,23 +193,29 @@ async function provisionLocked(options, {
     throw new Error('请核对 DB 迁移路径，开通脚本只检查 migrations/*.sql。');
   }
   const initialMigrations = migrationSnapshot(migrations);
-  function checkConfig() {
-    if (read() !== source) throw new Error('wrangler.jsonc 在开通过程中发生变化，请核对配置后重试。');
+
+  function report(output) {
+    // Keep the migration table and version/bookmark information, never echo the binding.
+    if (!output) return;
+    const masked = output.replaceAll(new RegExp(config.id, 'gi'), '[已隐藏]');
+    console.log(masked.replaceAll(childEnv.CLOUDFLARE_ACCOUNT_ID, '[已隐藏]'));
   }
 
-  function run(command, input) {
-    checkConfig();
+  function run(command, input, extra = []) {
+    config.verify();
     const [bin, ...args] = command.split(' ');
     if (bin === 'wrangler') {
       // Bypass .wrangler/deploy/config.json and explicitly select the top-level environment.
-      args.push('--config', fileURLToPath(configPath), '--env', '', '--env-file', 'scripts/wrangler-empty.env');
-      if (args[0] === 'secret' || args[0] === 'deploy') args.push('--name', gallery);
+      args.push(...extra, '--config', config.path, '--env', '', '--env-file', 'scripts/wrangler-empty.env');
+      if (args[0] === 'secret' || args[0] === 'deploy' || args[0] === 'rollback') args.push('--name', gallery);
     }
-    const stdio = command === 'wrangler deploy' && !options.yes ? 'inherit' : 'pipe';
+    const tty = (command === 'wrangler deploy' && !options.yes) || extra.length > 0;
+    const stdio = tty ? 'inherit' : 'pipe';
     console.log(`> ${command}`);
     const { status, stdout, stderr } = spawn(bin, args, {
-      cwd: new URL('../', import.meta.url), env: childEnv, input, encoding: 'utf8', stdio,
+      cwd, env: childEnv, input, encoding: 'utf8', stdio,
     });
+    config.verify();
     if (status !== 0) {
       if (args[0] === 'whoami') throw new Error('无法确认登录，请运行 pnpm exec wrangler login 后重试。');
       // Wrangler can create a draft on the first secret put. Never treat other list errors as an empty list.
@@ -229,8 +224,7 @@ async function provisionLocked(options, {
         console.log('首次写入密钥时 Wrangler 将创建占位 Worker。');
         return '[]';
       }
-      // Never forward child diagnostics from a secret put, even on failure.
-      if (input === undefined && stderr) console.error(stderr);
+      // Child diagnostics may contain credentials or binding IDs.
       throw new Error(`${command} 失败，请检查命令、账号与权限。`);
     }
     return input === undefined && stdout ? stripVTControlCharacters(stdout).trim() : '';
@@ -239,7 +233,6 @@ async function provisionLocked(options, {
   const user = JSON.parse(run('wrangler whoami --json'));
   if (!user.loggedIn) throw new Error('请先运行 pnpm exec wrangler login。');
   const accounts = user.accounts ?? [];
-  for (const account of accounts) console.log(`Cloudflare 账号 ${account.name} (${account.id})`);
   const accountId = env.CLOUDFLARE_ACCOUNT_ID || (accounts.length === 1 && accounts[0].id);
   if (!accountId || !accounts.some(account => account.id === accountId)) {
     throw new Error('请用 CLOUDFLARE_ACCOUNT_ID 指定有权访问目标 zone 的账号。');
@@ -248,99 +241,38 @@ async function provisionLocked(options, {
     throw new Error('wrangler.jsonc 的 account_id 与选定账号不一致，请核对 CLOUDFLARE_ACCOUNT_ID。');
   }
   childEnv.CLOUDFLARE_ACCOUNT_ID = accountId;
-  console.log(`目标账号 ${accountId}，Worker 和 D1 均为 ${gallery}`);
+  console.log(`已核对目标账号，Worker 和 D1 均为 ${gallery}。`);
 
   const lookup = () => findDatabase(run('wrangler d1 list --json'));
   let id = lookup();
-  checkDatabaseBinding(database.database_id, id);
+  if (config.id) checkDatabaseBinding(config.id, id);
   if (!id) {
     await confirm(`创建 D1 ${gallery}`);
     run(`wrangler d1 create ${gallery} --update-config=false`);
     id = lookup();
     if (!id) throw new Error('创建后暂未查到 D1，请稍后重新运行。');
   } else {
-    console.log(`复用 D1 ${id}。如有数据，请先确认 D1 Time Travel 恢复窗口并记录迁移前书签。`);
+    console.log('复用同名 D1。如有数据，请先确认 D1 Time Travel 恢复窗口并记录迁移前书签。');
   }
-  checkConfig();
-  const updated = updateDatabaseId(source, id);
-  if (updated !== source) {
-    write(updated);
-    source = updated;
-    console.log(`已更新 wrangler.jsonc 的 database_id 为 ${id}。`);
-  }
-
-  // Even "list" runs CREATE TABLE IF NOT EXISTS for the migration ledger.
-  await confirm('列出远端迁移（可能初始化 d1_migrations 表）');
-  const listMigrations = () => run(`wrangler d1 migrations list ${gallery} --remote`);
-  const pending = listMigrations();
-  console.log(pending);
-  // Compare the displayed table, excluding Wrangler's version and update banner.
-  const pendingTable = output => output.match(/Migrations to be applied:[\s\S]*$/i)?.[0];
-  const reviewed = pendingTable(pending);
-  if (reviewed) {
-    await confirm('已核对恢复点，复查并应用以上远端迁移');
-    if (pendingTable(listMigrations()) !== reviewed) {
-      throw new Error('远端待执行迁移清单已变化，未执行迁移。请重新运行并核对待执行项。');
-    }
-    if (migrationSnapshot(migrations) !== initialMigrations) {
-      throw new Error('迁移文件清单或 SQL 内容已变化，未执行迁移。请重新运行并核对待执行项。');
-    }
-    const applied = run(`wrangler d1 migrations apply ${gallery} --remote --force`);
-    console.log(applied);
-    // Wrangler 4.173.1 can report failed SQL in the status table and still exit 0.
-    const remaining = listMigrations();
-    console.log(remaining);
-    if (applied.includes('❌')) {
-      throw new Error('Wrangler 报告迁移失败，请检查迁移结果。已停止设置密钥和部署。');
-    }
-    if (pendingTable(remaining) || !/No migrations to apply/i.test(remaining)) {
-      throw new Error('无法确认远端迁移已全部完成，请核对待执行项。已停止设置密钥和部署。');
-    }
-  } else if (!/No migrations to apply/i.test(pending)) {
-    throw new Error('无法识别迁移状态，已停止。');
+  config.bind(id);
+  if (action === 'info') return report(run(`wrangler d1 time-travel info ${gallery}`));
+  if (recovery) {
+    const rollback = action === 'rollback';
+    const value = (await ask(rollback ? '上一稳定 Worker 版本 ID > ' : '迁移前 D1 书签 > ')).trim();
+    if (!/^[a-zA-Z0-9][a-zA-Z0-9_.:-]*$/.test(value)) throw new Error('版本 ID 或书签格式无效。');
+    await confirm(rollback ? '已核对兼容性，回滚 Worker' : '已保存当前书签，确认整库回退并丢弃后续写入');
+    if (rollback) return report(run('wrangler rollback', undefined, [value]));
+    return report(run(`wrangler d1 time-travel restore ${gallery}`, undefined, ['--bookmark', value]));
   }
 
-  const listSecrets = () => new Set(parseList(run('wrangler secret list'), 'secret list').map(row => row.name));
-  const existing = listSecrets();
-  // Validate the entire input before any secret put can change the live Worker.
-  const values = new Map();
-  for (const key of secrets) {
-    if (existing.has(key) && !options.force) {
-      console.log(`已存在，跳过 ${key}`);
-      continue;
-    }
-    let value = env[key];
-    if (key === 'SESSION_SECRET') {
-      value ||= randomBytes(32).toString('base64');
-      if (value.trimEnd().length < 16) throw new Error('SESSION_SECRET 至少需要 16 个字符。');
-      if (existing.has(key)) console.warn('警告：轮换 SESSION_SECRET 会让原有登录会话失效。');
-    } else if (!value && (key !== 'ADMIN_GITHUB_IDS' || process.stdin.isTTY)) {
-      value = await ask(`${key}（输入不回显）> `, true);
-    }
-    if (key === 'ADMIN_GITHUB_IDS') {
-      value = adminIds(value ?? '');
-      if (!value) {
-        console.warn('警告：ADMIN_GITHUB_IDS 为空，跳过写入。没有管理员将无人能审核！');
-        continue;
-      }
-    }
-    if (!value.trim()) throw new Error(`${key} 不能为空。`);
-    values.set(key, value);
-  }
-
-  for (const [key, value] of values) {
-    const wasPresent = existing.has(key);
-    await confirm(`${wasPresent ? '覆盖' : '写入'} ${key}（可能立即更新线上 Worker）`);
-    // Another checkout or the dashboard may have added a secret while we waited.
-    if (listSecrets().has(key) && (!options.force || !wasPresent)) {
-      console.log(`确认期间已存在，跳过 ${key}`);
-      continue;
-    }
-    run(`wrangler secret put ${key}`, value);
+  if (action !== 'deploy') {
+    await migrate();
+    if (action !== 'provision') return;
+    await configureSecrets();
   }
 
   if (options.deploy) {
-    console.log(run('pnpm build'));
+    report(run('pnpm build'));
     const built = distSnapshot(dist);
     await confirm('部署 Gallery 到 gallery.bot-avatar.com');
     if (migrationSnapshot(migrations) !== initialMigrations) {
@@ -349,24 +281,100 @@ async function provisionLocked(options, {
     if (distSnapshot(dist) !== built) {
       throw new Error('dist 文件清单或内容已变化，未部署 Gallery。请停止其他构建后重新运行。');
     }
-    const result = run('wrangler deploy');
-    if (result) console.log(result);
+    report(run('wrangler deploy'));
   } else {
     console.log('未部署 Gallery。准备好后运行 pnpm run deploy。');
+  }
+
+  async function migrate() {
+    // Even "list" runs CREATE TABLE IF NOT EXISTS for the migration ledger.
+    await confirm('列出远端迁移（可能初始化 d1_migrations 表）');
+    const listMigrations = () => run(`wrangler d1 migrations list ${gallery} --remote`);
+    const pending = listMigrations();
+    report(pending);
+    if (action === 'list') return;
+    // Compare the displayed table, excluding Wrangler's version and update banner.
+    const pendingTable = output => output.match(/Migrations to be applied:[\s\S]*$/i)?.[0];
+    const reviewed = pendingTable(pending);
+    if (reviewed) {
+      await confirm('已核对恢复点，复查并应用以上远端迁移');
+      if (pendingTable(listMigrations()) !== reviewed) {
+        throw new Error('远端待执行迁移清单已变化，未执行迁移。请重新运行并核对待执行项。');
+      }
+      if (migrationSnapshot(migrations) !== initialMigrations) {
+        throw new Error('迁移文件清单或 SQL 内容已变化，未执行迁移。请重新运行并核对待执行项。');
+      }
+      const applied = run(`wrangler d1 migrations apply ${gallery} --remote --force`);
+      report(applied);
+      // Wrangler 4.173.1 can report failed SQL in the status table and still exit 0.
+      const remaining = listMigrations();
+      report(remaining);
+      if (applied.includes('❌')) {
+        throw new Error('Wrangler 报告迁移失败，请检查迁移结果。已停止设置密钥和部署。');
+      }
+      if (pendingTable(remaining) || !/No migrations to apply/i.test(remaining)) {
+        throw new Error('无法确认远端迁移已全部完成，请核对待执行项。已停止设置密钥和部署。');
+      }
+    } else if (!/No migrations to apply/i.test(pending)) {
+      throw new Error('无法识别迁移状态，已停止。');
+    }
+  }
+
+  async function configureSecrets() {
+    const listSecrets = () => new Set(parseList(run('wrangler secret list'), 'secret list').map(row => row.name));
+    const existing = listSecrets();
+    // Validate the entire input before any secret put can change the live Worker.
+    const values = new Map();
+    for (const key of secrets) {
+      if (existing.has(key) && !options.force) {
+        console.log(`已存在，跳过 ${key}`);
+        continue;
+      }
+      let value = env[key];
+      if (key === 'SESSION_SECRET') {
+        value ||= randomBytes(32).toString('base64');
+        if (value.trimEnd().length < 16) throw new Error('SESSION_SECRET 至少需要 16 个字符。');
+        if (existing.has(key)) console.warn('警告：轮换 SESSION_SECRET 会让原有登录会话失效。');
+      } else if (!value && (key !== 'ADMIN_GITHUB_IDS' || process.stdin.isTTY)) {
+        value = await ask(`${key}（输入不回显）> `, true);
+      }
+      if (key === 'ADMIN_GITHUB_IDS') {
+        value = adminIds(value ?? '');
+        if (!value) {
+          console.warn('警告：ADMIN_GITHUB_IDS 为空，跳过写入。没有管理员将无人能审核！');
+          continue;
+        }
+      }
+      if (!value.trim()) throw new Error(`${key} 不能为空。`);
+      values.set(key, value);
+    }
+
+    for (const [key, value] of values) {
+      const wasPresent = existing.has(key);
+      await confirm(`${wasPresent ? '覆盖' : '写入'} ${key}（可能立即更新线上 Worker）`);
+      // Another checkout or the dashboard may have added a secret while we waited.
+      if (listSecrets().has(key) && (!options.force || !wasPresent)) {
+        console.log(`确认期间已存在，跳过 ${key}`);
+        continue;
+      }
+      run(`wrangler secret put ${key}`, value);
+    }
   }
 }
 
 if (process.argv[1] === fileURLToPath(import.meta.url)) {
   try {
-    const { values } = parseArgs({ options: {
+    const { values, positionals } = parseArgs({ allowPositionals: true, options: {
       'dry-run': { type: 'boolean' }, yes: { type: 'boolean' },
       force: { type: 'boolean' }, deploy: { type: 'boolean' },
     } });
-    await provision(values);
+    if (positionals.length > 1) throw new Error('请只指定一个生产操作。');
+    await provision({ ...values, action: positionals[0] });
   } catch (error) {
-    console.error(error.code?.startsWith('ERR_PARSE_ARGS') ? '用法：pnpm provision [--dry-run] [--yes] [--force] [--deploy]' : error.message);
+    if (error instanceof SyntaxError) console.error('无法解析配置或 Wrangler 输出。');
+    else console.error(error.code?.startsWith('ERR_PARSE_ARGS') ? '用法：pnpm provision [--dry-run] [--yes] [--force] [--deploy]' : error.message);
     process.exitCode = 1;
   } finally {
-    console.log(manual);
+    if (!process.argv[2] || process.argv[2].startsWith('-')) console.log(manual);
   }
 }

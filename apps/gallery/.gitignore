@@ -6,3 +6,5 @@ dist/
 !.dev.vars.example
 *.log
 .DS_Store
+/.d1.local.json
+/.wrangler-prod-*.jsonc

@@ -23,7 +23,8 @@ apps/gallery/
 │   └── shared/
 │       ├── types.ts       API 请求/响应类型（前后端共用）
 │       └── validate.ts    pack、rig/meta 复杂度与元数据校验规则（前后端共用）
-├── scripts/provision.mjs  生产 D1、迁移、密钥和可选部署
+├── scripts/provision.mjs  开通、远程迁移、部署与恢复
+├── scripts/production-config.mjs  本地 D1 绑定、临时配置和离线导入
 ├── web/                   Vue 3 + Vite SPA 前端（复用 @bot-avatar/ui 与 @bot-avatar/core）
 ├── migrations/            D1 迁移（0001_init.sql、0002_security_hardening.sql、0003_avatar_origin_tags.sql）
 ├── dist/                  前端构建产物（由 pnpm build 生成，已 git-ignore）
@@ -70,7 +71,7 @@ VITE_GALLERY_ORIGIN=http://localhost:8787 pnpm dev
 
 从 8787 的公开作品详情点击导入，确认 5173 的 Playground 显示预览。也可在网络面板检查 pack 请求返回 200 且 `Access-Control-Allow-Origin` 与请求来源相同。使用 5174 的热更新页面时，把 `VITE_GALLERY_ORIGIN` 中的 8787 改为 5174，并在启动 Gallery 的 Vite 服务时同样传入 `VITE_PLAYGROUND_ORIGIN`。
 
-本地 D1 数据存放在 `apps/gallery/.wrangler/state/`（已 git-ignore）。`preview_database_id` 固定为原全零 ID，供本地迁移和开发服务器使用。开通脚本只替换生产 `database_id`，请保留本地 ID 以继续使用已有迁移和作品。
+本地 D1 数据存放在 `apps/gallery/.wrangler/state/`（已 git-ignore）。`preview_database_id` 固定为原全零 ID，供本地迁移和开发服务器使用。开发、本地迁移、类型生成和测试继续读 `wrangler.jsonc` 的全零模板。生产配置独立生成，不改变本地数据库。
 
 没有配置 GitHub OAuth App 时，可以在 `apps/gallery/.dev.vars` 里设置 `DEV_LOGIN=1`，然后用 5174 热更新页面顶栏的「开发登录」按钮（构建版不显示）或 `curl` 直接登录任意用户名（**仅在 `localhost`/`127.0.0.1` 回环主机生效，生产环境切勿设置**）：
 
@@ -140,6 +141,23 @@ Gallery 主页为 `https://gallery.bot-avatar.com`，Playground 为 `https://bot
 
 Gallery 使用独立 Worker `bot-avatar-gallery`，通过自定义域 `gallery.bot-avatar.com` 同源提供 SPA 和 API。角色包和缩略图都存入同名 D1，**不使用 R2**。根目录的 Playground 发布流程不部署 Gallery。
 
+### 本地生产绑定与旧配置迁移
+
+以下命令均在 `apps/gallery/` 中执行。仓库的 `wrangler.jsonc` 始终保留全零占位。每个工作树只在 Git 忽略的 `.d1.local.json` 保存生产 `database_id`。请安全备份此文件，不要加入版本控制或贴入日志。换工作树时，可在核对账号和发布记录后安全转移这份文件，或在确认目标账号无误后通过开通流程重新绑定已有库。不要在本地文件里添加其他配置或密钥。
+
+**旧版开通后若只有模板的生产 ID 被改动**，先在保有该改动的工作树离线导入一次。新工作树使用全零模板时跳过此步。
+
+```sh
+pnpm db:import
+git diff --quiet -- wrangler.jsonc
+git check-ignore -- .d1.local.json
+git ls-files -- .d1.local.json       # 应无输出
+```
+
+导入无需登录，不运行 Wrangler。脚本要求模板的 HEAD 与索引一致，且工作树仅有唯一 DB 的非零生产 ID 差异。它先独占保存绑定或复用相同值，回读后逐字节验证能否重建原文件，再次检查模板、索引和本地文件，最后只将生产 ID 写回全零，不暂存。若与已有绑定冲突、有其他编辑、文件被跟踪、忽略规则失效或发现链接，请保留原件，核对后再试。若中途停止，保留已写入的本地绑定，不要清空旧 ID 或整文件还原。
+
+每次生产操作都核对当前模板和 Git 忽略状态，并为已核实的同名 D1 在模板同目录独占创建 `.wrangler-prod-*.jsonc`。新建文件权限为 `0600`。临时配置仅替换 DB 生产 ID，自动继承最新路由、静态资源、变量和其他绑定。命令结束或报错时清理本次临时文件。强制中止后，确认没有生产命令在运行再清理残留临时文件，保留 `.d1.local.json`。不要用裸 `wrangler deploy` 或默认配置执行远程数据库操作。
+
 ### 一键开通
 
 在仓库根目录安装依赖后，进入 `apps/gallery/`。下面是可分别选用的命令。
@@ -151,14 +169,14 @@ pnpm provision                     # 逐步确认，开通资源，默认不发�
 pnpm provision --deploy            # 开通后构建 dist，再确认部署
 ```
 
-- 开通脚本显式指定 `apps/gallery/wrangler.jsonc` 和顶层环境 `--env=""`，忽略 `CLOUDFLARE_ENV`、`WRANGLER_CI_OVERRIDE_NAME` 和 `.wrangler/deploy/config.json` 的重定向。密钥与部署的目标固定为 `bot-avatar-gallery`。
+- 生产脚本显式指定 `--config`（账号和库发现使用模板，操作目标资源使用临时配置）和顶层环境 `--env=""`，忽略 `CLOUDFLARE_ENV`、`WRANGLER_CI_OVERRIDE_NAME` 和 `.wrangler/deploy/config.json` 的重定向。密钥与部署的目标固定为 `bot-avatar-gallery`。
 - 默认部署需要非 CI 环境的交互式终端。请保留标准输入和输出，逐项核对 Wrangler 的域名绑定和 DNS 冲突提示。CI 即使提供终端也可能自动接受冲突，因此在 CI 中未传 `--yes` 的 `--deploy` 会在开通前停止。
 - `--yes` 跳过写入确认。**与 `--deploy` 同用时，Wrangler 可自动覆盖已有域名绑定和冲突的 DNS 记录。** 仅在已经核对账号、DNS、迁移和恢复点时使用。缺少的凭据仍需提供，无终端时请通过安全的环境变量注入。
 - 脚本用 `wrangler secret list` 检查上表前四项，默认跳过已存在的项。优先读同名环境变量，缺少 OAuth 凭据和管理员 ID 会提示无回显输入。若未提供 `SESSION_SECRET`，需要写入时自动生成 32 字节随机值。值仅经 stdin 传给 `wrangler secret put`，不要把生产密钥放入命令行、配置文件或 `.dev.vars`。
 - 脚本先收集并校验本次要写入的全部密钥，再逐项写入。`ADMIN_GITHUB_IDS` 只接受逗号分隔的正整数，格式错误会在写入任何密钥前中止。留空会警告并跳过该项，保留已有值。**没有管理员将无人能审核，请在开放投稿前补齐并验证。**
 - `--force` 允许覆盖所有已有密钥。未提供原 `SESSION_SECRET` 时会重新生成，导致已有会话失效。首次写密钥时 Wrangler 可能创建占位 Worker，修改密钥也可能立即更新现有线上版本。即使未传 `--deploy`，也应先记录当前版本。
-- 同一工作区只允许一个开通进程。脚本在每次确认后、写入前重新查询密钥，跳过确认期间新增的项。Wrangler 的查询与写入分两次执行，请避免同时从其他工作区、CI 或控制台改动同一 Worker 的密钥。
-- 正常结束、取消或报错都会释放锁。如果进程被强制终止，确认当前工作区已无开通进程后，可在 `apps/gallery/` 执行 `rmdir .wrangler/provision.lock` 清理遗留的空锁目录。
+- 开通、部署、远程迁移、导入与恢复在工作树内共用一把锁。查询 Time Travel 书签的 `pnpm db:info` 可并行运行。脚本在每次确认后、写入前重新查询密钥，跳过确认期间新增的项。Wrangler 的查询与写入分两次执行，请避免同时从其他工作区、CI 或控制台改动同一 Worker 的密钥。
+- 正常结束、取消或报错都会释放锁。如果进程被强制终止，确认当前工作区已无生产操作后，可在 `apps/gallery/` 执行 `rmdir .wrangler/provision.lock` 清理遗留的空锁目录。
 - 回答否或命令失败会中止后续步骤，已完成的操作保留。处理问题后可直接重跑，通常无需 `--force`。
 
 ### 上线顺序
@@ -173,25 +191,36 @@ pnpm provision --deploy            # 开通后构建 dist，再确认部署
    pnpm exec wrangler deployments list --config wrangler.jsonc --env="" --env-file scripts/wrangler-empty.env --name bot-avatar-gallery
    ```
 
-4. 运行 `pnpm provision`，核对脚本打印的账号。仅当 `DB.database_id` 为全零占位时，脚本才按名称复用或创建 D1 并写回真实 ID。已有真实 ID 时，目标账号下的 `bot-avatar-gallery` 必须与该 ID 匹配。查不到同名库或 ID 不符时，脚本会在建库、改绑和迁移前停止，`--force` 和 `--yes` 也不会绕过检查。请核对账号、库名和发布记录，勿清空 ID 重试。
+4. 运行 `pnpm provision`。仅首次没有本地绑定时，脚本才按名称复用或经确认创建 D1，并把真实 ID 保存到 `.d1.local.json`。已有绑定时，目标账号下的 `bot-avatar-gallery` 必须与该 ID 匹配。查不到同名库或 ID 不符时，脚本会在建库、改绑和迁移前停止，`--force` 和 `--yes` 也不会绕过检查。请核对账号、库名和发布记录，勿清空绑定重试。
 
-   记录生产 `database_id`。已有库在确认列出迁移前，另开终端进入同一目录，按第 3 步重新核对并导出同一账号 ID，确认恢复窗口并记录迁移前书签。必要时先备份。
+   已有库在确认列出迁移前，另开终端进入同一目录，按第 3 步重新核对并导出同一账号 ID，确认恢复窗口并记录迁移前书签。必要时先备份。
 
    ```sh
-   pnpm exec wrangler d1 time-travel info bot-avatar-gallery --config wrangler.jsonc --env="" --env-file scripts/wrangler-empty.env
+   pnpm db:info
    ```
 
-5. `migrations list --remote` 可能初始化迁移记录表。核对待执行项按 `0001_init.sql` → `0002_security_hardening.sql` → `0003_avatar_origin_tags.sql` 排序，注意 0002 会重建举报表。脚本在列出前记录 `migrations/*.sql` 的文件名和 SHA-256 摘要，在应用前复核。若有变化，脚本停止，请重新核对后再运行。Wrangler 执行期间请保持迁移文件不变。迁移完成后脚本逐项设置密钥。可用以下命令复核无待执行项。
+5. `migrations list --remote` 可能初始化迁移记录表。核对待执行项按 `0001_init.sql` → `0002_security_hardening.sql` → `0003_avatar_origin_tags.sql` 排序，注意 0002 会重建举报表。脚本在列出前记录 `migrations/*.sql` 的文件名和 SHA-256 摘要，在应用前复核。若有变化，脚本停止，请重新核对后再运行。Wrangler 执行期间请保持迁移文件不变。迁移完成后脚本逐项设置密钥。开通结束后，可用以下命令复核无待执行项。
 
    ```sh
-   pnpm exec wrangler d1 migrations list bot-avatar-gallery --remote --config wrangler.jsonc --env="" --env-file scripts/wrangler-empty.env
+   pnpm db:list
    ```
 
 6. 两种发布方式都会先运行 `pnpm build` 生成 `dist/`，再运行 `wrangler deploy` 上传 Worker 和静态资源。**从开始构建到上传完成，请勿在同一工作区同时运行本地联调构建或测试**，这些命令会重写 `dist/`。
 
    - 第 4 步使用 `pnpm provision --deploy` 时，脚本在构建后记录 `dist/` 下全部文件的相对路径和 SHA-256 摘要，确认后在启动 Wrangler 前复核。如有增删或内容变化，脚本会停止部署。结束其他构建后重新运行即可。成功后无需重复发布。
-   - 分步发布时，核对 `wrangler.jsonc` 的 D1 ID 和域名，清除 `WRANGLER_CI_OVERRIDE_NAME` 并核对账号，在非 CI 的交互终端执行 **`pnpm run deploy`**。该命令直接构建和部署，跳过开通脚本的复核。按需单独构建和发布 Playground。
+   - 分步发布时，核对域名和账号，在非 CI 的交互终端执行 **`pnpm run deploy`**。脚本复核绑定、构建产物和 SQL 并确认部署。按需单独构建和发布 Playground。
 7. 记录新版本 ID，确认自定义域 DNS 和 HTTPS 正常，完成以下冒烟检查后再对外开放。
+
+### 后续更新
+
+切换到要发布的提交并完成测试，按上线顺序第 3 步核对账号和版本。以下命令都需要已有本地绑定，均不创建数据库或设置密钥。先记录恢复点，再按需迁移和部署。只有应用代码变更时可单独执行最后一条命令。
+
+```sh
+pnpm db:info             # 记录 Time Travel 书签
+pnpm db:list             # 查询远程待执行迁移，可能初始化记录表
+pnpm db:migrate:remote   # 确认清单并应用迁移，不部署
+pnpm run deploy          # 构建、复核并发布，不执行迁移
+```
 
 ### 上线后冒烟检查
 
@@ -202,24 +231,24 @@ pnpm provision --deploy            # 开通后构建 dist，再确认部署
 
 ### 回滚
 
-先暂停写入，记录故障版本 ID、数据库状态及时间。在 `apps/gallery/` 按[上线顺序](#上线顺序)第 3 步复核身份，重新导出发布时记录的 `CLOUDFLARE_ACCOUNT_ID`。确认 `wrangler.jsonc` 的 `account_id`（如有）和 `DB.database_id` 与发布记录一致。换终端后重复核对。若账号、库 ID 或版本记录不匹配，停止恢复。
+先暂停写入，记录故障版本 ID、数据库状态及时间。在 `apps/gallery/` 按[上线顺序](#上线顺序)第 3 步复核身份，重新导出发布时记录的 `CLOUDFLARE_ACCOUNT_ID`。确认 `wrangler.jsonc` 的 `account_id`（如有）和 `.d1.local.json` 的绑定与发布记录一致。恢复命令需要非 CI 交互终端，不接受 `--yes`。换终端后重复核对。若账号、库 ID 或版本记录不匹配，停止恢复。
 
-1. **回滚 Worker**。先检查上个版本对当前表结构的兼容性。若兼容，替换下方版本 ID，执行后核对提示中的版本和密钥变化。Worker 回滚不会撤销 D1 迁移。首次部署若无旧版本，保持暂停，修复后重新发布。
+1. **回滚 Worker**。先检查上个版本对当前表结构的兼容性。若兼容，运行命令并按提示输入上一稳定版本 ID，核对提示中的版本和密钥变化。Worker 回滚不会撤销 D1 迁移。首次部署若无旧版本，保持暂停，修复后重新发布。
 
    ```sh
-   pnpm exec wrangler rollback '<上一稳定版本 ID>' --config wrangler.jsonc --env="" --env-file scripts/wrangler-empty.env --name bot-avatar-gallery
+   pnpm run rollback
    ```
 
 2. **按需恢复 D1**。先查询并保存恢复前的当前书签，核对恢复窗口和发布时记录的迁移前书签。
 
    ```sh
-   pnpm exec wrangler d1 time-travel info bot-avatar-gallery --config wrangler.jsonc --env="" --env-file scripts/wrangler-empty.env
+   pnpm db:info
    ```
 
-   **恢复会回退整库，目标时间之后的写入可能丢失**。确认影响后，填入迁移前书签并执行恢复，保存返回的恢复信息。
+   **恢复会回退整库，目标时间之后的写入可能丢失**。确认影响后，按提示输入迁移前书签并确认恢复，保存返回的恢复信息。
 
    ```sh
-   pnpm exec wrangler d1 time-travel restore bot-avatar-gallery --bookmark='<迁移前书签>' --config wrangler.jsonc --env="" --env-file scripts/wrangler-empty.env
+   pnpm db:restore
    ```
 
 3. 让 Worker 版本与恢复后的表结构匹配，检查绑定、迁移记录、用户与作品数量，复测登录、列表、pack 和审核后再恢复写入。排查完成前避免重跑会再次应用问题迁移的开通脚本。
@@ -377,7 +406,7 @@ Without a GitHub OAuth app, set `DEV_LOGIN=1` in `apps/gallery/.dev.vars` and si
 - `RATE_LIMIT_*`, `AVATAR_DAILY_QUOTA`, `AVATAR_TOTAL_QUOTA` (optional): override default rate limits and quotas.
 - `DEV_LOGIN`: local loopback only.
 
-**Deploy** from `apps/gallery/` with `pnpm provision --dry-run --deploy` for an offline preview, then `pnpm provision --deploy` to reuse or create D1, apply pending migrations, set missing secrets, build `dist/` and deploy. The zone must belong to the same Cloudflare account. Save the previous Worker version and a D1 Time Travel bookmark before changing production. Packs and thumbnails live in D1 only. See the [release checklist](#生产上线) and [rollback steps](#回滚).
+**Deploy** from `apps/gallery/` (first run `pnpm db:import` offline if a previous release left a production ID in the tracked template) with `pnpm provision --dry-run --deploy` for an offline preview, then `pnpm provision --deploy` to reuse or create D1, apply pending migrations, set missing secrets, build `dist/` and deploy. The production binding lives in ignored `.d1.local.json`. Later releases can use `pnpm db:info`, `pnpm db:list`, `pnpm db:migrate:remote` as needed and `pnpm run deploy`. The zone must belong to the same Cloudflare account. Save the previous Worker version and a D1 Time Travel bookmark before changing production. Packs and thumbnails live in D1 only. See the [release checklist](#生产上线) and [rollback steps](#回滚).
 
 **Moderation, rate limits & quotas:**
 - Fixed-window D1 rate limits: publish (10/10m), edit (30/10m), report (10/1h), like (60/1m), login (20/1m per IP).

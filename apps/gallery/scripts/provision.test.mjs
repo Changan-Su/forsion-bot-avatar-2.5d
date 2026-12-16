@@ -1,11 +1,12 @@
 import assert from 'node:assert/strict';
 import { randomUUID } from 'node:crypto';
-import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
-import { join } from 'node:path';
+import { existsSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, rmSync, statSync, symlinkSync, writeFileSync } from 'node:fs';
+import { basename, dirname, join } from 'node:path';
 import test from 'node:test';
 import { fileURLToPath } from 'node:url';
 import { parseEnv } from 'node:util';
-import { adminIds, findDatabase, provision, updateDatabaseId } from './provision.mjs';
+import { adminIds, findDatabase, provision } from './provision.mjs';
+import { updateDatabaseId } from './production-config.mjs';
 
 const name = 'bot-avatar-gallery';
 const uuid = randomUUID();
@@ -60,6 +61,14 @@ test('provisioning changes only the production ID and keeps the original local D
   assert.equal(updateDatabaseId(updated, uuid.toUpperCase()), updated);
 });
 
+test('only the Gallery DB placeholder changes when multiple databases use zero', () => {
+  const extra = JSON.stringify({ binding: 'OTHER', database_name: 'other', database_id: zero });
+  const extend = text => text.replace('"d1_databases": [', `"d1_databases": [${extra},`);
+  assert.equal(updateDatabaseId(extend(config), uuid), extend(updateDatabaseId(config, uuid)));
+  const duplicate = config.replace('"database_id":', `"database_id": "${uuid}", "database_id":`);
+  assert.throws(() => updateDatabaseId(duplicate, uuid), /唯一定位/);
+});
+
 test('admin IDs accept blank or a list of positive safe integers', () => {
   assert.equal(adminIds('  '), '');
   assert.equal(adminIds(' 123, 456 '), '123,456');
@@ -68,14 +77,32 @@ test('admin IDs accept blank or a list of positive safe integers', () => {
   }
 });
 
-// No subprocesses, credentials, network or config writes. Simulate Wrangler state across runs.
+// Real files in an isolated directory, simulated Git index and Wrangler across runs.
 function fixture(t) {
   const logs = [];
   for (const level of ['log', 'warn', 'error']) {
     t.mock.method(console, level, (...args) => logs.push(args.join(' ')));
   }
+  const base = fileURLToPath(new URL('../.wrangler/', import.meta.url));
+  mkdirSync(base, { recursive: true });
+  const cwd = mkdtempSync(join(base, 'test-production-'));
+  const template = join(cwd, 'wrangler.jsonc');
+  const local = join(cwd, '.d1.local.json');
+  writeFileSync(template, config);
+  t.after(() => {
+    try {
+      assert.deepEqual(readdirSync(cwd).filter(file => file.startsWith('.wrangler-prod-')), []);
+      assert.ok(!logs.join(' ').includes(uuid));
+    } finally {
+      rmSync(cwd, { recursive: true, force: true });
+    }
+  });
   const state = {
-    calls: [], prompts: [], puts: new Map(), stdio: new Map(), logs, writes: 0, config,
+    calls: [], prompts: [], puts: new Map(), stdio: new Map(), logs, local, template, temps: new Set(),
+    get config() { return readFileSync(template, 'utf8'); },
+    set config(text) { writeFileSync(template, text); },
+    get binding() { return JSON.parse(readFileSync(local, 'utf8')); },
+    set binding(id) { writeFileSync(local, JSON.stringify({ database_id: id })); },
     database: false, pending: true, worker: false,
     accounts: [{ id: 'cf', name: 'Example' }],
   };
@@ -89,13 +116,33 @@ function fixture(t) {
       state.prompts.push(label);
       return 'y';
     },
-    read: () => state.config,
-    write(data) { state.config = data; state.writes++; },
+    cwd,
+    git(dir, command, ...args) {
+      assert.equal(dir, cwd);
+      if (command === 'ls-files') return args.includes('--stage') ? '100644 mock 0\twrangler.jsonc' : '';
+      if (command === 'check-ignore') return args.slice(1).join('\n');
+      if (command === 'diff') {
+        assert.deepEqual(args, ['--cached', '--quiet', 'HEAD', '--', 'wrangler.jsonc']);
+        return '';
+      }
+      if (command === 'show' && args[0] === ':./wrangler.jsonc') return config;
+      assert.fail('unexpected git command');
+    },
     spawn(bin, args, { env, input, stdio }) {
       if (bin === 'wrangler') {
-        const target = ['--config', fileURLToPath(new URL('../wrangler.jsonc', import.meta.url)), '--env', '',
+        const path = args[args.indexOf('--config') + 1];
+        if (args[0] === 'whoami' || (args[0] === 'd1' && ['list', 'create'].includes(args[1]))) {
+          assert.equal(path, template);
+        } else {
+          assert.equal(dirname(path), cwd);
+          assert.match(basename(path), /^\.wrangler-prod-.*\.jsonc$/);
+          assert.equal(statSync(path).mode & 0o777, 0o600);
+          assert.equal(readFileSync(path, 'utf8'), updateDatabaseId(state.config, uuid));
+          state.temps.add(path);
+        }
+        const target = ['--config', path, '--env', '',
           '--env-file', 'scripts/wrangler-empty.env'];
-        if (args[0] === 'secret' || args[0] === 'deploy') target.push('--name', name);
+        if (['secret', 'deploy', 'rollback'].includes(args[0])) target.push('--name', name);
         assert.deepEqual(args.slice(-target.length), target);
         assert.equal(env.CLOUDFLARE_ENV, undefined);
         assert.equal(env.WRANGLER_CI_OVERRIDE_NAME, undefined);
@@ -141,7 +188,12 @@ function fixture(t) {
         writeFileSync(join(io.dist, 'assets/index.js'), 'https://bot-avatar.com');
         return ok('');
       }
-      if (command === 'wrangler deploy') return ok('');
+      if (command === 'wrangler deploy') return ok('deployed ' + uuid.toUpperCase());
+      if (command === `wrangler d1 time-travel info ${name}`) return ok('bookmark for ' + uuid);
+      if (command.startsWith('wrangler rollback ') || command.startsWith('wrangler d1 time-travel restore ')) {
+        assert.equal(stdio, 'inherit');
+        return ok('');
+      }
       assert.fail('unexpected command');
     },
   };
@@ -151,11 +203,11 @@ function fixture(t) {
 test('dry run with all flags never spawns, prompts, reads or writes config', async t => {
   const { state, io } = fixture(t);
   await provision({ 'dry-run': true, yes: true, force: true, deploy: true }, {
-    ...io, read: assert.fail, get lock() { assert.fail('dry run must not touch the lock'); },
+    ...io, git: assert.fail, get cwd() { assert.fail('dry run must not read config'); }, get lock() { assert.fail('dry run must not touch the lock'); },
   });
   assert.deepEqual(state.calls, []);
   assert.deepEqual(state.prompts, []);
-  assert.equal(state.writes, 0);
+  assert.ok(!existsSync(state.local));
   assert.match(state.logs.join(' '), /pnpm build && wrangler deploy/);
   assert.match(state.logs.join(' '), /跳过写入确认.*DNS/);
   assert.match(state.logs.join(' '), /SESSION_SECRET.*原会话失效/);
@@ -185,14 +237,18 @@ test('both deploy paths ignore WRANGLER_CI_OVERRIDE_NAME in the default .env fil
   }
   assert.equal(target(['--name', name]), 'wrong-worker');
   const { scripts } = JSON.parse(readFileSync(new URL('../package.json', import.meta.url), 'utf8'));
-  assert.equal(target(scripts.deploy.split(' ')), name);
+  assert.equal(scripts.deploy, 'node scripts/provision.mjs deploy');
   let deployed;
-  await provision({ deploy: true }, {
+  const options = {
     ...io, spawn(bin, args, opts) {
       if (bin === 'wrangler' && args[0] === 'deploy') deployed = target(args);
       return io.spawn(bin, args, opts);
     },
-  });
+  };
+  await provision({ deploy: true }, options);
+  assert.equal(deployed, name);
+  deployed = undefined;
+  await provision({ action: 'deploy' }, options);
   assert.equal(deployed, name);
 });
 
@@ -203,15 +259,14 @@ test('ambiguous D1 names or bindings stop before any command or config write', a
     state.config = config.replace('"d1_databases": [', `"d1_databases": [${JSON.stringify(extra)},`);
     await assert.rejects(provision({ yes: true, deploy: true }, io), /DB 绑定/);
     assert.deepEqual(state.calls, []);
-    assert.equal(state.writes, 0);
+    assert.ok(!existsSync(state.local));
   }
 });
 
 for (const scenario of ['missing', 'renamed', 'same name with another UUID']) {
   test(`a configured D1 that is ${scenario} stops before creation, rebinding or migration`, async t => {
     const { state, io } = fixture(t);
-    const bound = updateDatabaseId(config, uuid);
-    state.config = bound;
+    state.binding = uuid;
     const rows = scenario === 'missing' ? [] : [{ name: 'renamed', uuid }];
     if (scenario === 'same name with another UUID') rows.push({ name, uuid: randomUUID() });
     await assert.rejects(provision({ yes: true, force: true, deploy: true }, {
@@ -222,8 +277,8 @@ for (const scenario of ['missing', 'renamed', 'same name with another UUID']) {
       },
     }), /database_id/);
     assert.deepEqual(state.calls, ['wrangler whoami --json', 'wrangler d1 list --json']);
-    assert.equal(state.writes, 0);
-    assert.equal(state.config, bound);
+    assert.deepEqual(state.binding, { database_id: uuid });
+    assert.equal(state.config, config);
     assert.ok(!existsSync(io.lock));
   });
 }
@@ -364,7 +419,7 @@ test('CI with a TTY cannot silently approve DNS updates without --yes', async t 
   }
   assert.deepEqual(state.calls, []);
   assert.deepEqual(state.prompts, []);
-  assert.equal(state.writes, 0);
+  assert.ok(!existsSync(state.local));
   await provision({ deploy: true, yes: true }, { ...io, env: { ...io.env, CI: 'true' } });
   assert.equal(state.stdio.get('wrangler deploy'), 'pipe');
 });
@@ -376,7 +431,7 @@ test('conflicting account_id stops a multi-account run before D1 even with --yes
   io.env.CLOUDFLARE_ACCOUNT_ID = 'cf';
   await assert.rejects(provision({ deploy: true, yes: true }, io), /account_id.*CLOUDFLARE_ACCOUNT_ID/);
   assert.deepEqual(state.calls, ['wrangler whoami --json']);
-  assert.equal(state.writes, 0);
+  assert.ok(!existsSync(state.local));
   assert.ok(!existsSync(io.lock));
 
   io.env.CLOUDFLARE_ACCOUNT_ID = 'other';
@@ -393,7 +448,7 @@ test('changing account configuration during confirmation aborts before creating 
   };
   await assert.rejects(provision({}, io), /wrangler.jsonc.*变化/);
   assert.deepEqual(state.calls, ['wrangler whoami --json', 'wrangler d1 list --json']);
-  assert.equal(state.writes, 0);
+  assert.ok(!existsSync(state.local));
 });
 
 test('another run is excluded while awaiting confirmation and cancellation releases the lock', async t => {
@@ -450,7 +505,10 @@ test('first run confirms every write, uses stdin, builds before deploying and sk
   const { state, io } = fixture(t);
   await provision({ deploy: true }, io);
   assert.equal(state.prompts.length, 8);
-  assert.equal(state.config, updateDatabaseId(config, uuid));
+  assert.equal(state.config, config);
+  assert.deepEqual(state.binding, { database_id: uuid });
+  assert.equal(statSync(state.local).mode & 0o777, 0o600);
+  const written = statSync(state.local, { bigint: true }).ctimeNs;
   assert.deepEqual(state.calls.slice(-2), ['pnpm build', 'wrangler deploy']);
   assert.deepEqual([...state.puts.keys()], keys);
   assert.equal(Buffer.from(state.puts.get('SESSION_SECRET'), 'base64').length, 32);
@@ -460,7 +518,8 @@ test('first run confirms every write, uses stdin, builds before deploying and sk
   }
   state.calls.length = 0;
   await provision({}, io);
-  assert.equal(state.writes, 1);
+  assert.equal(statSync(state.local, { bigint: true }).ctimeNs, written);
+  assert.equal(state.temps.size, 2);
   assert.deepEqual(state.calls, ['wrangler whoami --json', 'wrangler d1 list --json',
     `wrangler d1 migrations list ${name} --remote`, 'wrangler secret list']);
   assert.match(state.logs.join(' '), /Time Travel/);
@@ -513,4 +572,153 @@ test('failed login, rejected migration and secret list errors stop before subseq
     ...io, spawn: (bin, args, opts) => args[0] === 'secret' ? fail() : io.spawn(bin, args, opts),
   }), /secret list 失败/);
   assert.equal(state.puts.size, 0);
+});
+
+test('standalone deploy and migration inherit the latest template and only perform their own work', async t => {
+  const { state, io } = fixture(t);
+  const { scripts } = JSON.parse(readFileSync(new URL('../package.json', import.meta.url), 'utf8'));
+  assert.equal(scripts['db:migrate:remote'], 'node scripts/provision.mjs migrate');
+  assert.equal(scripts['db:import'], 'node scripts/provision.mjs import');
+  state.database = true;
+  await provision({ yes: true }, io);
+  assert.ok(!state.calls.some(command => command.includes('d1 create')));
+  assert.deepEqual(state.binding, { database_id: uuid });
+  const next = config.replace('"vars": {', '"vars": { "UPDATED": "yes",');
+  state.config = next;
+  state.calls.length = 0;
+  state.pending = true;
+  const lookup = ['wrangler whoami --json', 'wrangler d1 list --json'];
+  await provision({ action: 'deploy', yes: true }, io);
+  assert.deepEqual(state.calls, [...lookup, 'pnpm build', 'wrangler deploy']);
+  assert.ok(state.pending);
+  state.calls.length = 0;
+  await provision({ action: 'migrate' }, io);
+  const list = `wrangler d1 migrations list ${name} --remote`;
+  assert.deepEqual(state.calls, [...lookup, list, list, `wrangler d1 migrations apply ${name} --remote --force`, list]);
+  assert.equal(state.temps.size, 3);
+  assert.equal(state.config, next);
+});
+
+test('only provision may create a binding, and a legacy template requires explicit import', async t => {
+  const { state, io } = fixture(t);
+  for (const action of ['deploy', 'migrate', 'list', 'info', 'restore', 'rollback']) {
+    await assert.rejects(provision({ action }, io), /未绑定生产 D1/);
+  }
+  const legacy = updateDatabaseId(config, uuid);
+  state.config = legacy;
+  await assert.rejects(provision({ yes: true, force: true }, io), /db:import/);
+  assert.equal(state.config, legacy);
+  assert.ok(!existsSync(state.local));
+  assert.deepEqual(state.calls, []);
+});
+
+test('import saves only the old ID offline, preserving all other bytes including multibyte comments', async t => {
+  const { state, io } = fixture(t);
+  const base = config.replace('Keep local', '保留本地').replace('replaces', '替换').replaceAll('\n', '\r\n');
+  const bound = updateDatabaseId(base, uuid);
+  const git = (dir, cmd, ...args) => cmd === 'show' ? base : io.git(dir, cmd, ...args);
+  for (let attempt = 0; attempt < 2; attempt++) {
+    state.config = bound;
+    await provision({ action: 'import' }, { ...io, git, spawn: assert.fail });
+    assert.deepEqual(state.binding, { database_id: uuid });
+    assert.equal(statSync(state.local).mode & 0o777, 0o600);
+    assert.equal(state.config, base);
+    assert.equal(updateDatabaseId(state.config, state.binding.database_id), bound);
+  }
+  assert.deepEqual(state.prompts, []);
+  assert.equal(state.temps.size, 0);
+});
+
+for (const fault of ['staged', 'extra edits', 'conflicting ID', 'index race', 'edited after save', 'binding race']) {
+  test(`offline import preserves original data on ${fault}`, async t => {
+    const { state, io } = fixture(t);
+    const original = updateDatabaseId(config, uuid) + (fault === 'extra edits' ? '\n' : '');
+    state.config = original;
+    const other = randomUUID();
+    if (fault === 'conflicting ID') state.binding = other;
+    const git = (dir, command, ...args) => {
+      if (command === 'diff') {
+        if (fault === 'staged' || (fault === 'index race' && existsSync(state.local))) throw new Error('staged');
+        if (existsSync(state.local) && fault === 'edited after save') state.config = original + ' ';
+        if (existsSync(state.local) && fault === 'binding race') state.binding = other;
+      }
+      return io.git(dir, command, ...args);
+    };
+    await assert.rejects(provision({ action: 'import' }, { ...io, git, spawn: assert.fail }),
+      /staged|未暂存差异|database_id|变化/);
+    assert.equal(state.config, original + (fault === 'edited after save' ? ' ' : ''));
+    if (['staged', 'extra edits'].includes(fault)) assert.ok(!existsSync(state.local));
+    else assert.equal(state.binding.database_id, ['conflicting ID', 'binding race'].includes(fault) ? other : uuid);
+  });
+}
+
+test('invalid or linked local files and missing ignore protections fail before discovery', async t => {
+  const { state, io } = fixture(t);
+  for (const text of ['{}', 'bad', '{"database_id":"oops"}', JSON.stringify({ database_id: zero }),
+    JSON.stringify({ database_id: uuid, vars: {} }), `{"database_id":"${uuid}","database_id":"${uuid}"}`]) {
+    writeFileSync(state.local, text);
+    await assert.rejects(provision({ yes: true, force: true }, io), /database_id/);
+    assert.equal(readFileSync(state.local, 'utf8'), text);
+  }
+  rmSync(state.local);
+  symlinkSync(state.template, state.local);
+  await assert.rejects(provision({}, io), /链接/);
+  rmSync(state.local);
+  for (const fail of ['ls-files', 'check-ignore']) {
+    const git = (dir, cmd, ...args) => cmd === fail ? '.d1.local.json' : io.git(dir, cmd, ...args);
+    await assert.rejects(provision({}, { ...io, git }), /忽略且未跟踪/);
+  }
+  assert.deepEqual(state.calls, []);
+  assert.equal(state.config, config);
+});
+
+for (const change of ['local', 'temp', 'template']) {
+  test(`changing ${change} during standalone deploy aborts and cleans up`, async t => {
+    const { state, io } = fixture(t);
+    state.database = true;
+    state.binding = uuid;
+    io.ask = () => {
+      if (change === 'local') state.binding = randomUUID();
+      if (change === 'template') state.config += '\n';
+      if (change === 'temp') {
+        const path = readdirSync(io.cwd).find(file => file.startsWith('.wrangler-prod-'));
+        writeFileSync(join(io.cwd, path), '{}');
+      }
+      return 'y';
+    };
+    await assert.rejects(provision({ action: 'deploy' }, io), /发生变化/);
+    assert.equal(state.calls.at(-1), 'pnpm build');
+  });
+}
+
+test('Time Travel info works during provisioning, queries and recovery never implicitly apply migrations', async t => {
+  const { state, io } = fixture(t);
+  state.database = true;
+  io.ask = async label => {
+    if (label.includes('列出远端')) {
+      await provision({ action: 'info' }, io);
+      return 'n';
+    }
+    return 'y';
+  };
+  await assert.rejects(provision({}, io), /已取消/);
+  assert.equal(state.calls.at(-1), `wrangler d1 time-travel info ${name}`);
+  io.ask = label => label.includes(' > ') ? 'example-123' : 'y';
+  for (const [action, command] of [
+    ['list', `wrangler d1 migrations list ${name} --remote`],
+    ['rollback', 'wrangler rollback example-123'],
+    ['restore', `wrangler d1 time-travel restore ${name} --bookmark example-123`],
+  ]) {
+    state.calls.length = 0;
+    await provision({ action }, io);
+    assert.deepEqual(state.calls, ['wrangler whoami --json', 'wrangler d1 list --json', command]);
+  }
+  assert.ok(state.pending);
+});
+
+test('standalone dry runs do not read configuration, acquire locks, spawn or prompt', async () => {
+  const io = { get cwd() { assert.fail(); }, get lock() { assert.fail(); }, spawn: assert.fail, ask: assert.fail };
+  for (const action of ['import', 'deploy', 'migrate', 'info', 'list', 'restore', 'rollback']) {
+    await provision({ action, 'dry-run': true }, io);
+  }
 });
