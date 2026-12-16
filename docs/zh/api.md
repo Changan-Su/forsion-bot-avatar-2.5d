@@ -13,11 +13,30 @@
 | `track` | `hover`（默认）：只在最近的 `[data-bot-zone]` 祖先里跟随鼠标；`page`：整页跟随。 |
 | `pose` | `[yaw, pitch]`（度，也可以写成字符串 `"yaw pitch"`）。固定视线，不再跟鼠标。适合静态展示和调试，同时会关掉待机眨眼。 |
 | `idle` | `[yaw, pitch]`（度，也可以写成 `"yaw pitch"`）。不跟随鼠标时看的方向，也就是默认朝向。`yaw` 为正看向屏幕右边，`pitch` 为负往上看；`"0 0"` 是正视前方。不写就用 rig 里的 `idle`（Rin 和制作出来的头像都是 `"12 -9"`，微微看向右上）。运行中改它，不在跟随鼠标的头像会平滑地转过去。 |
+| `light` | 指向光源的方向。HTML 写成 `"x y z"`（也可用逗号分隔），Vue 和 React 还可传三元数组 `[x, y, z]`。 |
+| `shade` | 转头时明暗变化的强度。组件传有限数字，`0` 关闭效果。 |
 | `expression` | 保持的表情：`neutral`（默认）、`happy`、`angry`。见[表情和动作](expressions.md)。 |
 | `blink` | `off`：不自动眨眼。 |
-| `src` `hair` `back` `eyes` `fallback` | 不用头像包时，直接给各层图片，见下一节。 |
+| `src` `hair` `back` `eyes` `fallback` | 不用头像包时，直接给各层图片，见[图层属性](#图层属性)。 |
 
-换一个 `pack` 对象会原地更新，并保持当前朝向，所以可以做实时编辑。组件卸载时会自动释放显存。
+Vue 深度监听 `pack`，React 在传入新的 `pack` 对象时更新。两者都会保持当前朝向。组件卸载时会自动释放显存。
+
+## 实例光照
+
+同一个头像包可以用在不同光照下。下面两个头像共用一个 URL，第二个关闭转头明暗。保持 `pack` 对象、URL 或 `rig` id 不变时，调光只重绘当前实例，即使固定了 `pose` 也会生效。组件不会重新注册或改写头像包，静态回退图不受影响。
+
+```html
+<bot-avatar pack="/avatars/mika.json" light="-1 1 2" shade="0.3"></bot-avatar>
+<bot-avatar pack="/avatars/mika.json" shade="0"></bot-avatar>
+```
+
+方向向量的正轴分别朝右、朝上、朝向观察者。`-1 1 2` 表示光源在左上方、靠近观察者一侧。三个分量都要是有限数，不能全为零。Core 会归一化方向，向量长度不影响强度。`rig.eyes.light` 单独校正瞳色。
+
+Core 对两项**分别**取值，依次使用有效的实例值、头像包中对应的 `rig.light` 或 `rig.shade`、引擎默认值。当前默认方向为 `[-0.23, 0.36, 0.88]`。外层包仍为 v1，只有 `rig.schemaVersion === 2` 时缺省强度才是 `0.45`，其余为 `0`。旧包没写强度时，只改方向看不到变化，还要设置非零强度。见[光照和相机](rig.md#光照和相机)。
+
+组件省略 prop 或传 `null`、`undefined` 即可恢复该项继承。原生元素可以用 `el.light = null` 或 `el.removeAttribute('shade')`。空字符串和无效值也会回退。`el.light` 和 `el.shade` 读出的是属性字符串，移除后为 `null`。
+
+> 请先加载支持实例光照的新版 Core。已发布的 0.1.2 会忽略这两个实例属性和 `rig.schemaVersion`，缺少 `rig.shade` 时始终用 `0`。如果旧版已经注册了 `<bot-avatar>`，再加载新版脚本也不会替换它。
 
 ## 图层属性
 
@@ -75,16 +94,20 @@ canvas 在元素的 Shadow DOM 里，所以 `bot-avatar > canvas` 这类页面�
 
 ```vue
 <script setup>
-import { useTemplateRef } from 'vue'
-import { BotAvatar, defineAvatar } from '@bot-avatar/vue'
+import { ref, useTemplateRef } from 'vue'
+import { BotAvatar } from '@bot-avatar/vue'
+import pack from './mika.json'
 
+const shade = ref(0.3)
 const avatar = useTemplateRef('avatar')
 // avatar.value?.el   → <bot-avatar> 元素
 // avatar.value?.play('nod')
 </script>
 
 <template>
-  <BotAvatar ref="avatar" :pack="pack" />
+  <BotAvatar ref="avatar" :pack="pack" :light="[-1, 1, 2]" :shade="shade" />
+  <button @click="shade = 0">关闭明暗</button>
+  <button @click="shade = null">继承强度</button>
 </template>
 ```
 
@@ -95,14 +118,21 @@ const avatar = useTemplateRef('avatar')
 ## React
 
 ```jsx
-import { useRef } from 'react'
-import { BotAvatar, defineAvatar } from '@bot-avatar/react'
+import { useRef, useState } from 'react'
+import { BotAvatar } from '@bot-avatar/react'
+import pack from './mika.json'
 
-const ref = useRef(null)
-// ref.current 就是 <bot-avatar> 元素本身
-// ref.current.play('nod')
-
-<BotAvatar ref={ref} pack={pack} onLoad={onReady} />
+export function Portrait({ onReady }) {
+  const ref = useRef(null)  // ref.current 就是 <bot-avatar> 元素，可调用 play('nod')
+  const [shade, setShade] = useState(0.3)
+  return (
+    <>
+      <BotAvatar ref={ref} pack={pack} light={[-1, 1, 2]} shade={shade} onLoad={onReady} />
+      <button onClick={() => setShade(0)}>关闭明暗</button>
+      <button onClick={() => setShade(null)}>继承强度</button>
+    </>
+  )
+}
 ```
 
 `BotAvatar` 会把 ref 转发给元素，也接受普通的 HTML 属性（`style`、`className` 等）。`defineAvatar(id, pack)` 在客户端全局注册头像包。
@@ -112,6 +142,7 @@ const ref = useRef(null)
 类型随包一起发布，主要有：
 
 - `AvatarPack`：头像包 JSON（`format`、`version`、`name`、`created`、`rig`、`layers`、`meta`）。
+- `AvatarLight` 为只读三元组 `readonly [number, number, number]`，Vue 和 React 包也导出此类型。
 - `AvatarRig`：rig 参数。
 - `BotAvatarElement`：元素类型，含 `play()`。
 - `AvatarTrack`（`'hover' | 'page'`）、`AvatarExpression`（`'neutral' | 'happy' | 'angry'`）、`AvatarAction`（`'blink' | 'nod' | 'shake' | 'happy' | 'angry'`）。
@@ -127,4 +158,4 @@ const ref = useRef(null)
 - **待机眨眼**：每隔 2 到 6 秒眨一次（偶尔连眨两下），只在头像在屏幕上时。设了 `pose`、`blink="off"`，或系统开了「减少动态效果」时不眨。
 - **减少动态效果**：系统开启后，动作只改眼睛，头不动。
 - **没有 WebGL**：显示 `fallback` 平面图。
-- **渲染开销**：所有头像共用一个离屏 WebGL 上下文，只有在动的时候才渲染。
+- **渲染开销**：所有头像共用一个离屏 WebGL 上下文，静止时调整光照也会重绘。

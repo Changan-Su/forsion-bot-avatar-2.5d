@@ -1,7 +1,7 @@
 import type { ForwardRefExoticComponent, HTMLAttributes, RefAttributes } from 'react';
-import type { AvatarAction, AvatarClip, AvatarExpression, AvatarPack, AvatarTrack, BotAvatarElement } from '@bot-avatar/core';
+import type { AvatarAction, AvatarClip, AvatarExpression, AvatarLight, AvatarPack, AvatarTrack, BotAvatarElement } from '@bot-avatar/core';
 
-export type { AvatarAction, AvatarClip, AvatarExpression, AvatarPack, AvatarTrack, BotAvatarElement } from '@bot-avatar/core';
+export type { AvatarAction, AvatarClip, AvatarExpression, AvatarLight, AvatarPack, AvatarTrack, BotAvatarElement } from '@bot-avatar/core';
 
 export interface BotAvatarProps extends Omit<HTMLAttributes<HTMLElement>, 'onLoad'> {
   /** An avatar pack object (from the playground maker) or the URL of its .json. */
@@ -14,6 +14,10 @@ export interface BotAvatarProps extends Omit<HTMLAttributes<HTMLElement>, 'onLoa
   pose?: [number, number] | string;
   /** Where it looks while not following the pointer: [yaw, pitch] in degrees or "yaw pitch" (default: the rig's, "12 -9"). */
   idle?: [number, number] | string;
+  /** Direction toward the light, [x, y, z] or "x y z". Clear to inherit the rig's direction. */
+  light?: AvatarLight | string | null | undefined;
+  /** Turn shading strength. 0 disables shading. Clear to inherit the rig's strength. */
+  shade?: number | null | undefined;
   /** Held expression: 'neutral' (default) | 'happy' | 'angry'. Play actions with ref → play(). */
   expression?: AvatarExpression | (string & {});
   /** 'off': no idle blinking. */

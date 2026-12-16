@@ -17,7 +17,7 @@ const useIsoLayoutEffect = typeof window !== 'undefined' ? useLayoutEffect : use
 const core = () => (typeof window !== 'undefined' ? window.BotAvatar : undefined);
 
 export const BotAvatar = forwardRef(function BotAvatar(
-  { pack, rig, track, pose, idle, expression, blink, src, eyes, hair, back, fallback, onLoad, className, ...rest },
+  { pack, rig, track, pose, idle, light, shade, expression, blink, src, eyes, hair, back, fallback, onLoad, className, ...rest },
   ref,
 ) {
   const el = useRef(null);
@@ -44,6 +44,9 @@ export const BotAvatar = forwardRef(function BotAvatar(
     return () => node.removeEventListener('load', handler);
   }, []);
 
+  // Validate before joining so missing entries can't collapse into a valid direction.
+  if (Array.isArray(light)) light = light.length === 3 && light.every(Number.isFinite) ? light.join(' ') : undefined;
+
   return createElement('bot-avatar', {
     ...rest,
     ref: el,
@@ -53,6 +56,8 @@ export const BotAvatar = forwardRef(function BotAvatar(
     track,
     pose: Array.isArray(pose) ? pose.join(' ') : pose,
     idle: Array.isArray(idle) ? idle.join(' ') : idle,
+    light,
+    shade,
     expression,
     blink,
     src,

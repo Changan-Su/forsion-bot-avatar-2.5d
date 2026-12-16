@@ -13,7 +13,7 @@ import * as Vue from 'vue';
 import '@bot-avatar/core';
 
 const { defineComponent, h, ref, watch, onUnmounted, toRaw } = Vue;
-const ATTRS = ['track', 'expression', 'blink', 'src', 'eyes', 'hair', 'back', 'fallback'];
+const ATTRS = ['track', 'shade', 'expression', 'blink', 'src', 'eyes', 'hair', 'back', 'fallback'];
 let seq = 0;
 
 const core = () => (typeof window !== 'undefined' ? window.BotAvatar : undefined);
@@ -32,6 +32,10 @@ export const BotAvatar = defineComponent({
     pose: { type: [String, Array], default: undefined },
     /** Where it looks while not following the pointer: [yaw, pitch] in degrees or "yaw pitch". */
     idle: { type: [String, Array], default: undefined },
+    /** Direction toward the light: [x, y, z] or "x y z". */
+    light: { type: [String, Array], default: undefined },
+    /** Turn shading strength (0 = off). */
+    shade: { type: Number, default: undefined },
     /** Held expression: 'neutral' (default) | 'happy' | 'angry'. */
     expression: { type: String, default: undefined },
     /** 'off': no idle blinking. */
@@ -75,6 +79,10 @@ export const BotAvatar = defineComponent({
       if (typeof props.pack === 'string') attrs['^pack'] = props.pack;
       for (const k of ATTRS) if (props[k] != null) attrs['^' + k] = props[k];
       for (const k of ['pose', 'idle']) if (props[k] != null) attrs['^' + k] = Array.isArray(props[k]) ? props[k].join(' ') : props[k];
+      const { light } = props;
+      if (Array.isArray(light)) {
+        if (light.length === 3 && light.every(Number.isFinite)) attrs['^light'] = light.join(' ');
+      } else if (light != null) attrs['^light'] = light;
       return h('bot-avatar', attrs);
     };
   },

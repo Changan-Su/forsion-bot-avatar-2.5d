@@ -59,8 +59,21 @@ The feel of the swing is in `LOCK_SPRING`. The strip of hair outside the ear is 
 
 | Parameter | What it does |
 | --- | --- |
-| `shade` / `light` | The strength and direction of turn shading. It only adds the change relative to the rest pose, and the brightened part is cut to 30% so looking up does not wash out. |
+| `light` | Optional direction toward the light, `[x, y, z]`. Use three finite numbers, at least one nonzero. Positive model axes point right, up and toward the viewer. Core normalizes the vector and currently defaults to `[-0.23, 0.36, 0.88]`. |
+| `shade` | Optional finite strength of turn shading. `0` disables it. Only changes relative to the rest pose are applied, with brightening reduced to 30% so looking up does not wash out the face. |
 | `camera` | Perspective camera distance. Smaller means stronger perspective. The default is 4, and Rin uses 3.2. |
+
+Use [per-avatar lighting](api.md#per-avatar-lighting) for scene lighting. A valid instance value takes priority for each setting independently. Clearing or removing it restores the explicit rig value, then the engine default if needed. Overrides never write back to the shared rig. Keep `eyes.light` as the character's separate eye color correction.
+
+The new Core preserves legacy behavior for existing characters. The outer pack keeps `version: 1`. Existing packs need no edits. A missing direction follows the loaded engine's default, which may vary between releases. With no instance strength, the following rules apply.
+
+| Pack | New Core | Published Core 0.1.2 |
+| --- | --- | --- |
+| Explicit finite `rig.shade`, including `0` | As supplied | As supplied |
+| No `rig.shade` and `rig.schemaVersion !== 2` (including unmarked legacy packs) | `0` | `0` |
+| `rig.schemaVersion === 2` and no `rig.shade` | `0.45` | `0` |
+
+0.1.2 ignores instance lighting and the inner schema marker. Upgrade the Core that registers the element before relying on default shading in new packs that omit strength.
 
 ## Pose and range
 
@@ -82,7 +95,7 @@ The feel of the swing is in `LOCK_SPRING`. The strip of hair outside the ear is 
 | `eyes.at` | Sprite mode: `[left eye u, right eye u, eye v]`. |
 | `eyes.scale` | Sprite mode: scale around each eye's own center. |
 | `eyes.light` | Sprite mode: brightness multiplier of the eye color (above 1 is lighter). For eyes of two colors it can be a pair `[left eye, right eye]` (left and right as on the picture), one per eye. |
-| `eyes.tint` | `[r, g, b]` (0 to 255): paint the flat-colored eyes in this color, so every state (open, closed line, ^ ^, angry) follows. It can also be a pair `[left eye, right eye]` (left and right as on the picture), one color per eye; `null` on one side keeps that eye's own color. Not set by default, in which case the detected pupil color (`meta.eyes.color`, already darkened by `light`) is used. |
+| `eyes.tint` | `[r, g, b]` (0 to 255): paint the flat-colored eyes in this color, so every state (open, closed line, ^ ^, angry) follows. It can also be a pair `[left eye, right eye]` (left and right as on the picture), one color per eye; `null` on one side keeps that eye's own color. Not set by default, in which case the detected pupil color (`meta.eyes.color`, already darkened by `eyes.light`) is used. |
 | `eyes.iris`, `eyes.skin` | Mask mode only: the flat eye color and the face color around the eyes. |
 
 ## Springs
