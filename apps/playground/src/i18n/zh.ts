@@ -8,6 +8,7 @@ const zh = {
     home: '首页',
     docs: '文档',
     maker: '制作头像',
+    gallery: '画廊',
     search: '搜索文档',
     toLight: '切换到浅色',
     toDark: '切换到深色',

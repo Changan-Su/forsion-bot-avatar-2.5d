@@ -4,6 +4,7 @@ import { Icon, LangSwitch, ThemeToggle } from '@bot-avatar/ui';
 import SiteLogo from './SiteLogo.vue';
 import { searchOpen } from '../../composables/search';
 import { lang, setLang, t } from '../../i18n';
+import { GALLERY_ORIGIN } from '../../lib/gallery';
 
 const route = useRoute();
 const isMac = /Mac|iPhone|iPad/.test(navigator.platform || navigator.userAgent);
@@ -16,6 +17,7 @@ const isMac = /Mac|iPhone|iPad/.test(navigator.platform || navigator.userAgent);
       <nav class="nav" aria-label="Main">
         <RouterLink to="/docs" :class="{ on: route.path.startsWith('/docs') }">{{ t('nav.docs') }}</RouterLink>
         <RouterLink to="/maker" :class="{ on: route.path === '/maker' }">{{ t('nav.maker') }}</RouterLink>
+        <a :href="GALLERY_ORIGIN" target="_blank" rel="noopener noreferrer">{{ t('nav.gallery') }}</a>
       </nav>
       <div class="tools">
         <button type="button" class="search" :aria-label="t('nav.search')" @click="searchOpen = true">
@@ -68,11 +70,20 @@ const isMac = /Mac|iPhone|iPad/.test(navigator.platform || navigator.userAgent);
   .search .label, .search .keys { display: none; }
   .inner { gap: 14px; }
 }
-@media (max-width: 440px) {
+@media (max-width: 640px) {
+  .inner :deep(.ver) { display: none; }
+}
+@media (max-width: 560px) {
+  .inner :deep(.word) { display: none; }
   .inner { gap: 8px; }
   .nav { gap: 0; }
   .nav a { padding: 6px 7px; }
   .tools :deep(.lang span) { display: none; }
   .tools :deep(.lang) { width: 36px; padding: 0; justify-content: center; }
+}
+@media (max-width: 400px) {
+  .inner { gap: 4px; padding: 0 8px; }
+  .nav a { padding-inline: 5px; }
+  .tools { gap: 0; min-width: 0; }
 }
 </style>

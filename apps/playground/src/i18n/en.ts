@@ -9,6 +9,7 @@ const en: Messages = {
     home: 'Home',
     docs: 'Docs',
     maker: 'Maker',
+    gallery: 'Gallery',
     search: 'Search docs',
     toLight: 'Switch to light theme',
     toDark: 'Switch to dark theme',
