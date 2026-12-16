@@ -51,6 +51,8 @@
  *   idle     "yaw pitch" in degrees – where it looks while not following the pointer
  *            (overrides rig.idle; Rin and the maker's packs use "12 -9", a little up-right).
  *            yaw > 0 looks to the viewer's right, pitch < 0 looks up.
+ *   light    "x y z" direction toward the light (+x right, +y up, +z toward the viewer).
+ *   shade    turn shading strength (0 = flat). Omit either setting to inherit it from the rig.
  *   expression  held expression: "neutral" (default), "happy" (^ ^ eyes), "angry" (slanted
  *            lids). Switching goes through a blink. More in BotAvatar.expressions.
  *   blink    "off" – no idle blinking (it also doesn't blink with `pose` or reduced motion).
@@ -183,6 +185,21 @@
   // Avatar packs registered with BotAvatar.define(): id → layer URLs { back, face, hair, eyes, flat }.
   const packs = {};
   const packFetches = {};
+
+  const DEFAULT_LIGHT = [-0.23, 0.36, 0.88];
+  function validLight(v) {
+    return Array.isArray(v) && v.length === 3 &&
+      Number.isFinite(v[0]) && Number.isFinite(v[1]) && Number.isFinite(v[2]) &&
+      (v[0] !== 0 || v[1] !== 0 || v[2] !== 0);
+  }
+
+  function parseLight(value) {
+    if (!value) return null;
+    const parts = value.trim().split(/\s*,\s*|\s+/);
+    if (parts.length !== 3 || parts.includes('')) return null;
+    const light = parts.map(Number);
+    return validLight(light) ? light : null;
+  }
 
   // Springs (per-second units). The eyes are quick, the head lags behind them.
   const HEAD_SPRING = { stiffness: 110, damping: 0.8 };
@@ -1280,10 +1297,15 @@
       gl.uniform4f(loc.uWiden, wide ? wide.k : 0, wide ? wide.a : 0, wide ? wide.b : 1, rig.head.x - 0.5);
       gl.uniform1f(loc.uCam, rig.camera ?? 4);
       gl.uniform1f(loc.uScale, (2 * zoomOf(rig)) / (1 + 2 * bleedOf(rig)));
-      const L = rig.light ?? [-0.23, 0.36, 0.88];
-      const ll = Math.hypot(...L);
-      gl.uniform3f(loc.uLight, L[0] / ll, L[1] / ll, L[2] / ll);
-      gl.uniform1f(loc.uShade, rig.shade ?? 0);
+      // Resolve each override against the current rig, which may be shared or replaced.
+      const [x, y, z] = av.lightOverride ?? (validLight(rig.light) ? rig.light : DEFAULT_LIGHT);
+      // Scale first so even extreme finite components give a unit direction.
+      const scale = Math.max(Math.abs(x), Math.abs(y), Math.abs(z));
+      const len = Math.hypot(x / scale, y / scale, z / scale);
+      gl.uniform3f(loc.uLight, x / scale / len, y / scale / len, z / scale / len);
+      // Both schemas use pack version 1. Only schema 2 opts into shading when omitted.
+      const shade = Number.isFinite(rig.shade) ? rig.shade : rig.schemaVersion === 2 ? 0.45 : 0;
+      gl.uniform1f(loc.uShade, av.shadeOverride ?? shade);
       // Actions: head tilt, hop, squash (volume-keeping: wider when squashed).
       const moving = fx.roll !== 0 || fx.x !== 0 || fx.y !== 0 || fx.sy !== 0;
       const ra = moving ? fx.roll * DEG : 0;
@@ -1664,7 +1686,7 @@
     }
 
     static get observedAttributes() {
-      return ['pose', 'idle', 'src', 'eyes', 'hair', 'back', 'rig', 'pack', 'track', 'expression', 'blink'];
+      return ['pose', 'idle', 'light', 'shade', 'src', 'eyes', 'hair', 'back', 'rig', 'pack', 'track', 'expression', 'blink'];
     }
 
     constructor() {
@@ -1767,7 +1789,18 @@
       this.fx = this.computeFx();
     }
 
-    attributeChangedCallback(name) {
+    attributeChangedCallback(name, oldValue, value) {
+      // Parse once, including attributes set before connection or while the pack loads.
+      if (name === 'light' || name === 'shade') {
+        if (oldValue === value) return;
+        if (name === 'light') this.lightOverride = parseLight(value);
+        else {
+          const shade = value?.trim() ? Number(value) : NaN;
+          this.shadeOverride = Number.isFinite(shade) ? shade : null;
+        }
+        if (this.isConnected && this.tex) renderer?.draw(this);
+        return;
+      }
       if (!this.isConnected) return;
       if (name === 'rig' || name === 'pack') this.reset();
       else if (['src', 'eyes', 'hair', 'back'].includes(name)) this.load();
@@ -2102,7 +2135,7 @@
 
   // Every attribute is also a string property (el.rig = 'mine', el.pose = [10, -5]), so
   // frameworks that prefer setting properties (React 19, Vue) just work. null removes it.
-  const REFLECTED = ['rig', 'pack', 'track', 'pose', 'idle', 'src', 'eyes', 'hair', 'back', 'fallback', 'expression', 'blink'];
+  const REFLECTED = ['rig', 'pack', 'track', 'pose', 'idle', 'light', 'shade', 'src', 'eyes', 'hair', 'back', 'fallback', 'expression', 'blink'];
   for (const name of REFLECTED)
     Object.defineProperty(BotAvatar.prototype, name, {
       configurable: true,
@@ -2110,6 +2143,9 @@
         return this.getAttribute(name);
       },
       set(v) {
+        // Joining a malformed array (e.g. one with holes) can make it look valid.
+        if (name === 'light' && typeof v !== 'string' && !validLight(v)) v = null;
+        if (name === 'shade' && typeof v !== 'string' && !Number.isFinite(v)) v = null;
         if (v == null || v === false) this.removeAttribute(name);
         else this.setAttribute(name, Array.isArray(v) ? v.join(' ') : String(v));
       },

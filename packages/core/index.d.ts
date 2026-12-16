@@ -3,8 +3,17 @@
 //   import '@bot-avatar/vue'       → <BotAvatar> for Vue 3
 //   import '@bot-avatar/react'     → <BotAvatar> for React 18 / 19
 
+/** Nonzero light direction in model space (+x right, +y up, +z toward the viewer). */
+export type AvatarLight = readonly [number, number, number];
+
 /** A rig: head shape, bumps, side locks, eye range… (see docs/en/rig.md). */
-export type AvatarRig = Record<string, unknown>;
+export type AvatarRig = Record<string, unknown> & {
+  /** Schema 2 defaults to 0.45 turn shading. Older rigs default to 0. */
+  schemaVersion?: number;
+  /** JSON arrays are inferred as number[]. Core checks for a nonzero triple at draw time. */
+  light?: readonly number[];
+  shade?: number;
+};
 
 /** One avatar in one JSON file, made by the playground's maker / @bot-avatar/maker. */
 export interface AvatarPack {
@@ -68,6 +77,12 @@ export interface BotAvatarElement extends HTMLElement {
    * string). yaw > 0 = the viewer's right, pitch < 0 = up. null = the rig's idle pose ("12 -9").
    */
   idle: string | null;
+  /** Reflected "x y z" direction. Clear to inherit the rig's light or [-0.23, 0.36, 0.88]. */
+  get light(): string | null;
+  set light(value: AvatarLight | string | null | undefined);
+  /** Reflected turn shading strength. 0 disables shading. Clear to inherit the rig's setting. */
+  get shade(): string | null;
+  set shade(value: number | string | null | undefined);
   src: string | null;
   eyes: string | null;
   hair: string | null;
