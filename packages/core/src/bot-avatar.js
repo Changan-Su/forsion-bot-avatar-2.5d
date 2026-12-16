@@ -1280,7 +1280,7 @@
       gl.uniform4f(loc.uWiden, wide ? wide.k : 0, wide ? wide.a : 0, wide ? wide.b : 1, rig.head.x - 0.5);
       gl.uniform1f(loc.uCam, rig.camera ?? 4);
       gl.uniform1f(loc.uScale, (2 * zoomOf(rig)) / (1 + 2 * bleedOf(rig)));
-      const L = rig.light ?? [-0.35, 0.55, 0.76];
+      const L = rig.light ?? [-0.23, 0.36, 0.88];
       const ll = Math.hypot(...L);
       gl.uniform3f(loc.uLight, L[0] / ll, L[1] / ll, L[2] / ll);
       gl.uniform1f(loc.uShade, rig.shade ?? 0);
