@@ -117,7 +117,7 @@ for example `#/import?pack=https%3A%2F%2Fgallery.bot-avatar.com%2Fapi%2Favatars%
   "version": 1,
   "name": "…",
   "created": "…",
-  "rig": { },
+  "rig": { "schemaVersion": 2 },
   "layers": { "back": "…", "face": "…", "hair": "…", "eyes": "…", "flat": "…" },
   "meta": { }
 }
@@ -126,6 +126,22 @@ for example `#/import?pack=https%3A%2F%2Fgallery.bot-avatar.com%2Fapi%2Favatars%
 - `layers` are WebP data URLs: back hair, face, front hair, eyes, and the original flat picture. Only `face` is required.
 - `rig` holds the automatically fitted parameters, with the meanings given in [Rig reference](rig.md).
 - `meta` records the detected skin color, the dark hair color, the alignment result, the size and color of the eyes (`eyes`; for eyes of two colors `color`, `L` and `light` are pairs `[left eye, right eye]`), and notes for the user.
+
+### Lighting and compatibility
+
+When you create an avatar or split the source pictures again, Maker keeps the outer `version: 1`, writes the numeric format marker `rig.schemaVersion: 2`, and omits `rig.light` and `rig.shade`. Importing an existing pack and saving or exporting it directly preserves its marker and lighting fields. Missing fields stay absent. The character's eye color correction, `rig.eyes.light`, stays with the avatar.
+
+The table shows turn shading strength when the avatar instance has no `shade` override.
+
+| Pack | New Core | Published Core 0.1.2 |
+| --- | --- | --- |
+| New pack with `rig.schemaVersion === 2` and no `rig.shade` | `0.45` | `0` (no shading) |
+| Unmarked legacy pack without `rig.shade` | `0` | `0` |
+| Explicit `rig.shade`, including `0`, `0.45` or any other finite number | As supplied | As supplied |
+
+The light direction comes from `rig.light` when present and otherwise defaults to the loaded engine's direction. The new Core lets you override direction and strength independently [per avatar](api.md#per-avatar-lighting). These overrides stay out of packs, slider settings and backups.
+
+**Upgrade readers first when releasing.** Release Core with support for the marker and verify that this Core registers `<bot-avatar>` in the Playground and on consuming sites before enabling the new Maker builds. Core 0.1.2 ignores the marker and instance lighting settings. It displays new packs without turn shading.
 
 ## How the maker splits layers
 

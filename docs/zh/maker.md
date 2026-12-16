@@ -117,7 +117,7 @@ https://bot-avatar.com/#/import?pack=<头像包的地址，百分号编码>
   "version": 1,
   "name": "…",
   "created": "…",
-  "rig": { },
+  "rig": { "schemaVersion": 2 },
   "layers": { "back": "…", "face": "…", "hair": "…", "eyes": "…", "flat": "…" },
   "meta": { }
 }
@@ -126,6 +126,22 @@ https://bot-avatar.com/#/import?pack=<头像包的地址，百分号编码>
 - `layers` 都是 WebP data URL：后发、脸、前发、眼睛、原图。只有 `face` 是必需的。
 - `rig` 是自动拟合出来的参数，含义见[调参手册](rig.md)。
 - `meta` 记录识别到的肤色、头发暗部色、对齐结果、眼睛的大小和颜色（`eyes`；异色瞳时 `color`、`L`、`light` 是一对 `[左眼, 右眼]`），以及给用户的提示。
+
+### 光照与旧包兼容
+
+新建头像或从原图重新拆层时，Maker 保留外层 `version: 1`，在 `rig` 里写入数字格式标记 `schemaVersion: 2`，省略 `rig.light` 和 `rig.shade`。直接导入旧包再保存或导出会保留原有标记和光照字段，缺少的字段仍然省略。`rig.eyes.light` 是角色的瞳色校正，仍随角色保存。
+
+下表列出未在头像实例上设置 `shade` 时的转头明暗强度。
+
+| 头像包 | 新版 Core | 已发布的 Core 0.1.2 |
+| --- | --- | --- |
+| 新包，`rig.schemaVersion === 2` 且省略 `rig.shade` | `0.45` | `0`（无阴影） |
+| 无标记的旧包，省略 `rig.shade` | `0` | `0` |
+| 显式写入 `rig.shade`，包括 `0`、`0.45` 或自定义有限数值 | 原值 | 原值 |
+
+光向沿用包里的 `rig.light`，省略时使用所加载引擎的默认方向。新版 Core 可按[头像实例](api.md#实例光照)分别覆盖光向和强度，实例设置不会写入头像包、微调数据或备份。
+
+**正式发布时先升级读取端。** 先发布支持该标记的 Core，确认 Playground 和各使用站点实际注册 `<bot-avatar>` 的都是新版 Core，再启用新构建器。0.1.2 会忽略格式标记和实例光照设置，仍能显示新包，但没有转头阴影。
 
 ## 拆层是怎么做的
 

@@ -15,7 +15,7 @@
 (() => {
   'use strict';
   const {
-    WORK, OUT, FILL, FACE_TARGET, EYE_TARGET,
+    RIG_SCHEMA_VERSION, WORK, OUT, FILL, FACE_TARGET, EYE_TARGET,
     clamp01, smoothstep, edt, mapMask, dilate, erode, open, close, blur, label, fillHoles,
     lab, labPlanes, dE, median, canvas, rasterize, key, despill, bbox, warp,
     dominantColor, fitSkull,
@@ -970,6 +970,7 @@
     const r4 = (v) => Math.round(v * 1e4) / 1e4;
     const roundAll = (o) => JSON.parse(JSON.stringify(o, (k, v) => (typeof v === 'number' ? r4(v) : v)));
     const rig = roundAll({
+      schemaVersion: RIG_SCHEMA_VERSION,
       head,
       bumps,
       outlineFill: 0,
@@ -981,7 +982,6 @@
         root, full, x: [lx0, lx1], center, rootBlur: 0.06, swing: 0.35, maxSwing: 0.14,
         straighten: [0.72, 0.9, 0], width: [1, full - 0.04, full + 0.06], length: 1,
       },
-      shade: 0.45,
       camera: 3.2,
       rest: { yaw: 0, pitch: 0 },
       idle: { yaw: 12, pitch: -9 },
