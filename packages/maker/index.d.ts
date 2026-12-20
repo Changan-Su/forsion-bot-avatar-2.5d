@@ -51,7 +51,7 @@ export interface LayersOptions {
   onProgress?: (message: string) => void;
 }
 
-export type SvgLayerRole = 'back' | 'face' | 'eyes' | 'hair' | 'ignore';
+export type SvgLayerRole = 'back' | 'face' | 'eyes' | 'hair' | 'palm' | 'prop' | 'hand' | 'ignore';
 
 export interface SvgLayer {
   id: string;
@@ -92,7 +92,7 @@ export interface AvatarMakerApi {
   buildLayers(src: LayersSource, options?: LayersOptions): Promise<AvatarPack & { debug?: Record<string, string> }>;
   /**
    * Parse a Nano Banana 3 layered SVG (embedded transparent PNGs or vector `<g>` layers) in
-   * bottom-to-top Z-order with automatic role classification (`back` / `face` / `eyes` / `hair`).
+   * bottom-to-top Z-order with automatic role classification (`back` / `face` / `eyes` / `hair` / `palm` / `prop` / `hand`).
    */
   parseSvgLayers(svg: Blob | string): Promise<ParsedSvg>;
   /**

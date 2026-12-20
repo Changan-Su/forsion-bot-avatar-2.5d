@@ -105,8 +105,11 @@ export async function composeFlatLayer(layers: {
   face: string;
   eyes?: string;
   hair?: string;
+  palm?: string;
+  prop?: string;
+  hand?: string;
 }): Promise<string> {
-  const srcs = [layers.back, layers.face, layers.eyes, layers.hair].filter((s): s is string => !!s);
+  const srcs = [layers.back, layers.face, layers.eyes, layers.hair, layers.palm, layers.prop, layers.hand].filter((s): s is string => !!s);
   const imgs = await Promise.all(srcs.map(loadImg));
   const width = imgs[0].naturalWidth || 512;
   const height = imgs[0].naturalHeight || 512;

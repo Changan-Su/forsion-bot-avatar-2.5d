@@ -109,6 +109,22 @@ https://bot-avatar.com/#/import?pack=<头像包的地址，百分号编码>
 - 同一个社区头像再导入一次时会提示已经导入过，可以覆盖原来的，也可以另存一份。
 - 社区的地址默认指向 `https://gallery.bot-avatar.com`，构建时可通过 `VITE_GALLERY_ORIGIN` 覆盖：`VITE_GALLERY_ORIGIN=https://gallery.bot-avatar.com pnpm build`。开发服务器（`pnpm dev`）还接受本地运行的社区（`wrangler dev`）：`http://localhost:8787` 或 `http://127.0.0.1:8787`。
 
+## 手和道具
+
+在分层 SVG 中按从后到前的顺序命名透明组。用 `palm` 画手掌，`prop` 画含完整握柄的道具，`hand` 画遮住握柄的手指。三层都在前发之上，每层都可省略。沿用头部的画布尺寸，补全被遮住的脸和头发。普通两张图的制作方式不会自动拆出手。
+
+导入后可点击图层标签改归属。制作页取手指（缺失时取手掌）与道具重叠区域的中心作为握点。没有重叠时，依次取手指、手掌或道具的中心。点「摇扇」观察握柄是否滑动，用握点滑块修正。
+
+每个头像包支持一个握点。`rig.hand.grip` 是贴图上从左上角量起的 `[x, y]` 比例，缺省为 `[0.5, 0.8]`。`rig.hand.follow` 控制手随转头平移的幅度，范围 0 到 1，默认 0.25。手和道具一起响应 `handX`、`handY`（贴图宽度为 1，向上为正）和 `handRoll`（逆时针为正）。`propRoll` 只转道具，`propPitch` 让道具绕握点前后倾斜，最大 85°。角度单位均为度。系统开启减少动态效果后，这些动作会停用。
+
+```js
+await avatar.play('fan')
+await avatar.play({ tracks: {
+  handY: [[0, 0], [0.4, 0.05], [1, 0]],
+  propRoll: [[0, 0], [0.5, -12], [1, 0]]
+} })
+```
+
 ## 头像包格式
 
 ```json
@@ -123,7 +139,7 @@ https://bot-avatar.com/#/import?pack=<头像包的地址，百分号编码>
 }
 ```
 
-- `layers` 都是 WebP data URL：后发、脸、前发、眼睛、原图。只有 `face` 是必需的。
+- `layers` 使用图片 data URL。只有 `face` 必需。可选层包括 `back`、`hair`、`eyes`、`palm`、`prop`、`hand` 和静态合成图 `flat`。
 - `rig` 是自动拟合出来的参数，含义见[调参手册](rig.md)。
 - `meta` 记录识别到的肤色、头发暗部色、对齐结果、眼睛的大小和颜色（`eyes`；异色瞳时 `color`、`L`、`light` 是一对 `[左眼, 右眼]`），以及给用户的提示。
 

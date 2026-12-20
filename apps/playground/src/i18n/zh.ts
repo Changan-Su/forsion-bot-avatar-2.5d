@@ -20,7 +20,7 @@ const zh = {
     copy: '复制',
     copied: '已复制',
     actions: '动作',
-    action: { blink: '眨眼', nod: '点头', shake: '摇头', happy: '开心', angry: '生气' },
+    action: { fan: '摇扇', blink: '眨眼', nod: '点头', shake: '摇头', happy: '开心', angry: '生气' },
     expression: { neutral: '平静', happy: '开心', angry: '生气' },
   },
   home: {
@@ -196,7 +196,7 @@ const zh = {
       rowSub: '悬停这一行时它会看向鼠标',
       layers: '拆出来的图层',
     },
-    layer: { back: '后发', face: '脸', hair: '前发', eyes: '眼睛' },
+    layer: { back: '后发', face: '脸', hair: '前发', eyes: '眼睛', palm: '手掌', prop: '道具', hand: '手指' },
   },
   newMaker: {
     lead: '用 Google AI Studio 或 Google Flow（配合 Tools 里的 SVG Editor）由 AI 原生拆图层并导出单文件 SVG，拖进来自动归类后发、脸、眼睛、前发与独立头饰，1 秒内出成品',
@@ -216,9 +216,9 @@ const zh = {
       loaded: '已解析出 {n} 个透明图层 · 点此可更换 SVG',
       replace: '更换文件',
       layersTitle: '解析出的图层（从顶到底）',
-      layersHint: '点右侧胶囊可随时切换归属，切换后自动更新预览',
+      layersHint: '手掌放在道具后面，手指放在前面。点击标签可更改归属',
     },
-    role: { back: '后发', face: '脸', eyes: '眼睛', hair: '前发', ignore: '隐藏' },
+    role: { back: '后发', face: '脸', eyes: '眼睛', hair: '前发', palm: '手掌', prop: '道具', hand: '手指', ignore: '隐藏' },
   },
   tweak: {
     depth: '立体感',
@@ -229,6 +229,8 @@ const zh = {
     eyeSize: '眼睛大小',
     eyeLight: '眼睛亮度',
     eyes: '眼睛移动',
+    gripX: '握点横向位置',
+    gripY: '握点纵向位置',
     lockW: '龙须粗细',
     lockL: '龙须长度',
     swing: '龙须甩动',

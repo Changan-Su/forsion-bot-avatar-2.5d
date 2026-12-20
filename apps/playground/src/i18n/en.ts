@@ -21,7 +21,7 @@ const en: Messages = {
     copy: 'Copy',
     copied: 'Copied',
     actions: 'Actions',
-    action: { blink: 'Blink', nod: 'Nod', shake: 'Shake', happy: 'Happy', angry: 'Angry' },
+    action: { fan: 'Fan', blink: 'Blink', nod: 'Nod', shake: 'Shake', happy: 'Happy', angry: 'Angry' },
     expression: { neutral: 'Neutral', happy: 'Happy', angry: 'Angry' },
   },
   home: {
@@ -197,7 +197,7 @@ const en: Messages = {
       rowSub: 'Hover this row and it looks at the pointer',
       layers: 'Split layers',
     },
-    layer: { back: 'Back hair', face: 'Face', hair: 'Bangs', eyes: 'Eyes' },
+    layer: { back: 'Back hair', face: 'Face', hair: 'Bangs', eyes: 'Eyes', palm: 'Palm', prop: 'Prop', hand: 'Fingers' },
   },
   newMaker: {
     lead: 'Use AI in Google AI Studio or Google Flow (with Tools → SVG Editor) to split your bot avatar into native transparent RGBA layers, export one .svg, and drop it in',
@@ -217,9 +217,9 @@ const en: Messages = {
       loaded: '{n} transparent layers parsed · click to replace SVG',
       replace: 'Replace',
       layersTitle: 'Parsed layers (top to bottom)',
-      layersHint: 'Click any role pill to reassign and update the live preview',
+      layersHint: 'Place the palm behind the prop and fingers in front. Click a label to reassign a layer.',
     },
-    role: { back: 'Back', face: 'Face', eyes: 'Eyes', hair: 'Front', ignore: 'Hide' },
+    role: { back: 'Back', face: 'Face', eyes: 'Eyes', hair: 'Front', palm: 'Palm', prop: 'Prop', hand: 'Fingers', ignore: 'Hide' },
   },
   tweak: {
     depth: 'Depth',
@@ -230,6 +230,8 @@ const en: Messages = {
     eyeSize: 'Eye size',
     eyeLight: 'Eye brightness',
     eyes: 'Eye movement',
+    gripX: 'Horizontal grip position',
+    gripY: 'Vertical grip position',
     lockW: 'Side lock width',
     lockL: 'Side lock length',
     swing: 'Side lock swing',

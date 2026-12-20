@@ -27,7 +27,7 @@ export const PACK_NAME_MAX = 128;
 export const PACK_CREATED_MAX = 64;
 
 /** Layer keys a version-1 pack may carry; only `face` is required. */
-export const LAYER_KEYS = ['face', 'back', 'hair', 'eyes', 'flat'] as const;
+export const LAYER_KEYS = ['face', 'back', 'hair', 'eyes', 'palm', 'prop', 'hand', 'flat'] as const;
 type LayerKey = (typeof LAYER_KEYS)[number];
 
 export type Checked<T> = { ok: true; value: T } | { ok: false; code: 'bad_request' | 'invalid_pack' | 'payload_too_large'; message: string };

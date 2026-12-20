@@ -2,7 +2,7 @@
 import { t } from '../../i18n';
 
 /** The layers the maker split the pictures into, on a checkerboard. */
-defineProps<{ layers: { key: 'back' | 'face' | 'hair' | 'eyes'; src: string }[] }>();
+defineProps<{ layers: { key: 'back' | 'face' | 'hair' | 'eyes' | 'palm' | 'prop' | 'hand'; src: string }[] }>();
 </script>
 
 <template>

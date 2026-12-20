@@ -26,6 +26,9 @@ export interface BotAvatarProps extends Omit<HTMLAttributes<HTMLElement>, 'onLoa
   eyes?: string;
   hair?: string;
   back?: string;
+  palm?: string;
+  prop?: string;
+  hand?: string;
   fallback?: string;
   /** The layers are loaded and the avatar is drawn. */
   onLoad?: (e: Event) => void;

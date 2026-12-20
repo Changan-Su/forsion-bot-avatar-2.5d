@@ -4,13 +4,14 @@
 // symmetric front view, and a second image that differs ONLY by the missing front hair.
 // The face is kept "bot" minimal like Rin's: two solid oval eyes, no mouth.
 (() => {
-  const FRONT_BASE = `Create a minimal flat-colored super-deformed (SD) chibi "bot" head icon of the character in the attached image, facing straight forward.
+  const frontBase = (allowProp = false) => `Create a minimal flat-colored super-deformed (SD) chibi "bot" head icon of the character in the attached image, facing straight forward.
 Use the attached image ONLY as a design reference for colors, hairstyle motif, and accessories — do NOT trace its original anime face proportions, pointed chin, or fine hair strands. Rebuild the head from scratch as a cute, squat, round mascot sticker.
 
 Silhouette & Framing
-- Head only, centered and left/right symmetric, filling about 70–75% of the canvas so the whole head, ahoge, accessories, and hair tips have generous empty margin (at least 10%) on all four sides. No neck, shoulders, body, hands, glasses, or masks.
+- Head centered and left/right symmetric, filling about 70–75% of the canvas so the whole head, ahoge, accessories, and hair tips have generous empty margin (at least 10%) on all four sides. No neck, shoulders, body, glasses, or masks.
+- ${allowProp ? 'If the reference shows a held item, keep the item and its small gripping hand below the eyes, fully inside the frame. Otherwise draw the head alone.' : 'Draw the head alone without hands or held objects.'}
 - Compact chibi hair: keep side locks, curls, and tails short (ending at most slightly below chin level). Omit long back hair falling behind the head or shoulders.
-- Open empty space below the chin: the smooth rounded bottom of the chin borders the background directly, with left and right side locks hanging separately beside the cheeks (no hair wrapping beneath the chin).
+- Open empty space below the chin${allowProp ? ' except for the optional hand and item' : ''}: the smooth rounded bottom of the chin borders the background directly, with left and right side locks hanging separately beside the cheeks (no hair wrapping beneath the chin).
 
 Face & Eyes (minimal mascot-icon style)
 - Face shape: a squat, wide, chubby round bun (slightly wider than tall, like a squishy mochi or circle) with plump cheeks and a completely smooth, round, shallow bottom curve — absolutely NO pointed chin and NO V-shape.
@@ -26,7 +27,7 @@ Style & Chunky Hair Shapes
 - Hair shading: flat base hair color plus one clear flat darker cel-shadow tone on inner/underside locks for clean depth.`;
 
   window.AVATAR_PROMPTS = {
-    front: `${FRONT_BASE}
+    front: `${frontBase()}
 - Background: one solid, flat, pure green #00FF00 everywhere (or pure magenta #FF00FF if the character has green hair, eyes, or accessories), with no shadow, gradient, checkerboard, border, or text.
 - Square 1:1, at least 1024×1024 pixels.`,
 
@@ -118,7 +119,7 @@ Same canvas size, same position and scale, same solid background color as image 
     // Native layered SVG prompts (Google Flow / Google AI Studio SVG Editor): step 1 uses a clean
     // neutral backdrop with no green-screen color cast; step 2 splits it into aligned RGBA layers.
     svg: {
-      front: `${FRONT_BASE}
+      front: `${frontBase(true)}
 - Background: one uniform flat medium neutral gray (#888888) everywhere (or muted dark slate #2E323B if the character has gray hair), with no color cast, shadows, gradients, checkerboard, border, or text.
 - Square 1:1, at least 1024×1024 pixels.`,
 
@@ -128,7 +129,8 @@ Same canvas size, same position and scale, same solid background color as image 
 2. "Face": ONLY the complete clean round flat-colored face and cheek blush. Inpaint the forehead smoothly with flat skin color behind the removed bangs (up to the natural hairline, NOT a bald scalp), and inpaint clean flat skin color where the two eyes were. No hair or accessories on this layer.
 3. "Eyes": ONLY the two solid eyes in their exact original position, shape, and color on a transparent background.
 4. "Front hair": ONLY the front bangs covering the forehead and the hanging front side locks framing the cheeks, in their exact original strand shapes, colors, and position on a transparent background (no crowns, chains, or headwear mixed in).
-5. Headwear & accessories (if any — floral crowns, hats, ribbons, chains, ornaments, hairpins, halos): separate them cleanly onto their own transparent layer(s) above "Front hair" (or behind "Back hair" for halos and back ribbons), and cleanly inpaint the hair behind them on "Back hair" / "Front hair".`,
+5. Headwear & accessories (if any — floral crowns, hats, ribbons, chains, ornaments, hairpins, halos): separate them cleanly onto their own transparent layer(s) above "Front hair" (or behind "Back hair" for halos and back ribbons), and cleanly inpaint the hair behind them on "Back hair" / "Front hair".
+6. Only if the character holds an item, add transparent groups above the hair. Use "palm" behind the item, "prop" for the complete item including the hidden handle, and "hand" for the fingers in front. Reconstruct the obscured face and hair on their own layers. No trace of the hand or item may remain on the head.`,
     },
   };
 })();

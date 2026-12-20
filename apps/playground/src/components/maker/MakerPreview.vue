@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { ref } from 'vue';
+import { computed, ref } from 'vue';
 import { BotAvatar } from '@bot-avatar/vue';
 import { ActionBar, AvatarStage, UiBadge } from '@bot-avatar/ui';
 import ChatRow from '../avatar/ChatRow.vue';
@@ -11,6 +11,12 @@ import { t } from '../../i18n';
 
 /** The live preview: big (following the page), in a list row, and the split layers. */
 const m = useMaker();
+const actions = computed(() => {
+  const layers = m.draft.value?.layers;
+  return layers?.prop || layers?.hand || layers?.palm
+    ? [...actionItems.value, { value: 'fan' as const, label: t('common.action.fan') }]
+    : actionItems.value;
+});
 const big = ref<InstanceType<typeof BotAvatar> | null>(null);
 </script>
 
@@ -20,7 +26,7 @@ const big = ref<InstanceType<typeof BotAvatar> | null>(null);
       <BotAvatar v-if="m.draft.value" id="big" ref="big" :pack="m.draft.value" track="page" />
       <BotAvatar v-else id="big" ref="big" v-bind="rinProps" track="page" />
       <template #footer>
-        <ActionBar :target="big" :actions="actionItems" :label="t('common.actions')" center />
+        <ActionBar :target="big" :actions="actions" :label="t('common.actions')" center />
         <p id="stageText" class="caption">
           <template v-if="!m.current.value">{{ t('maker.preview.sample') }}</template>
           <template v-else>

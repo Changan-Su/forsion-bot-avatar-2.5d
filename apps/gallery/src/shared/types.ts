@@ -12,6 +12,9 @@ export interface AvatarPack {
     face: string;
     back?: string | null;
     hair?: string | null;
+    palm?: string | null;
+    prop?: string | null;
+    hand?: string | null;
     eyes?: string | null;
     flat?: string | null;
   };

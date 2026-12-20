@@ -57,7 +57,7 @@
  *            lids). Switching goes through a blink. More in BotAvatar.expressions.
  *   blink    "off" – no idle blinking (it also doesn't blink with `pose` or reduced motion).
  *
- *   el.play('blink' | 'nod' | 'shake' | 'happy' | 'angry') plays an action on top of the
+ *   el.play('blink' | 'fan' | 'nod' | 'shake' | 'happy' | 'angry') plays an action on top of the
  *   pointer following and returns a promise for its end. Actions are keyframed curves
  *   (BotAvatar.clips; add your own). The eye shapes (closed line, ^ arcs, angry slant) are
  *   drawn by the shader from the eye layer, so every pack gets them without new images.
@@ -182,7 +182,8 @@
     },
   };
 
-  // Avatar packs registered with BotAvatar.define(): id → layer URLs { back, face, hair, eyes, flat }.
+  // Optional foreground textures, in painter's order, share one grip in texture space.
+  const HELD = ['palm', 'prop', 'hand'];
   const packs = {};
   const packFetches = {};
 
@@ -620,6 +621,8 @@
     attribute vec3 aRoot;  // ...and the point it hangs from
     uniform mat3 uRot;
     uniform vec3 uPivot;
+    uniform vec4 uGrip; // pivot at rest and after translation, in model coordinates
+    uniform vec4 uHeld; // roll cos/sin, pitch cos/sin (all zero for the head)
     uniform vec4 uSX;     // outline stretch, see outlineStretch()
     uniform vec4 uSY;
     uniform float uCam;   // camera distance in model units (mild perspective)
@@ -670,6 +673,20 @@
     }
 
     void main() {
+      // A held object turns on its own plane. Project around the grip so pitching
+      // the far edge never pulls the handle out from between the palm and fingers.
+      if (uHeld.z > 0.0) {
+        vec2 d = vec2(aUV.x - 0.5, 0.5 - aUV.y) - uGrip.xy;
+        float w = 1.0 - d.y * uHeld.w / uCam;
+        vec2 offset = mat2(uHeld.x, uHeld.y, -uHeld.y, uHeld.x) * vec2(d.x, d.y * uHeld.z);
+        gl_Position = vec4((uGrip.zw * w + offset) * uScale, 0.0, w);
+        vUV = aUV;
+        vView = vec3(0.0);
+        vec3 normal = vec3(uHeld.y * uHeld.w, -uHeld.x * uHeld.w, uHeld.z);
+        vShade = 1.0 + uShade * min(0.0, max(dot(normal, uLight), 0.0) - max(uLight.z, 0.0));
+        vShadeIn = vShade;
+        return;
+      }
       // Layers separate inside the head (bangs in front of the face, back hair behind it)
       // but meet at the outline, where front and back are the same hair — otherwise the
       // silhouette doubles up when they slide apart.
@@ -969,6 +986,8 @@
         uShade: U('uShade'),
         uRot: U('uRot'),
         uPivot: U('uPivot'),
+        uGrip: U('uGrip'),
+        uHeld: U('uHeld'),
         uSX: U('uSX'),
         uSY: U('uSY'),
         uCam: U('uCam'),
@@ -1453,6 +1472,33 @@
         gl.uniform3f(loc.uFloatK, 0, 0, 1);
       }
 
+      if (av.held) {
+        gl.disable(gl.DEPTH_TEST);
+        if (!this.quad) {
+          this.quad = gl.createBuffer();
+          gl.bindBuffer(gl.ARRAY_BUFFER, this.quad);
+          gl.bufferData(gl.ARRAY_BUFFER, new Float32Array([0, 0, 1, 0, 0, 1, 1, 1]), gl.STATIC_DRAW);
+        }
+        gl.bindBuffer(gl.ARRAY_BUFFER, this.quad);
+        gl.vertexAttribPointer(loc.aUV, 2, gl.FLOAT, false, 0, 0);
+        const grip = rig.hand?.grip;
+        const gx = (Number.isFinite(grip?.[0]) ? clamp(grip[0], [0, 1]) : 0.5) - 0.5;
+        const gy = 0.5 - (Number.isFinite(grip?.[1]) ? clamp(grip[1], [0, 1]) : 0.8);
+        const follow = Number.isFinite(rig.hand?.follow) ? clamp(rig.hand.follow, [0, 1]) : 0.25;
+        const dx = fx.x + fx.handX + follow * rig.head.depth * rot[2];
+        const dy = fx.y + fx.handY + follow * rig.head.depth * rot[5];
+        gl.uniform4f(loc.uGrip, gx, gy, gx + dx, gy + dy);
+        for (const key of HELD) {
+          if (!av.held[key]) continue;
+          const roll = (fx.handRoll + (key === 'prop' ? fx.propRoll : 0)) * DEG;
+          const tilt = key === 'prop' ? clamp(fx.propPitch, [-85, 85]) * DEG : 0;
+          gl.uniform4f(loc.uHeld, Math.cos(roll), Math.sin(roll), Math.cos(tilt), Math.sin(tilt));
+          layer(av.held[key], 0, false);
+          gl.drawArrays(gl.TRIANGLE_STRIP, 0, 4);
+        }
+        gl.uniform4f(loc.uHeld, 0, 0, 0, 0);
+      }
+
       // Viewport (0,0) is the bottom-left of the GL canvas.
       av.ctx.globalCompositeOperation = 'copy';
       av.ctx.drawImage(this.canvas, 0, this.canvas.height - h, w, h, 0, 0, w, h);
@@ -1520,7 +1566,7 @@
   // counter-clockwise), x / y offset in model units (1 = the avatar's width, +y = up), sy
   // squash (−0.05 = 5% lower; it gets a little wider to keep its volume).
   const EYE_CHANNELS = new Set(['lid', 'bend', 'cut']);
-  const BODY_CHANNELS = ['yaw', 'pitch', 'roll', 'x', 'y', 'sy'];
+  const BODY_CHANNELS = ['yaw', 'pitch', 'roll', 'x', 'y', 'sy', 'handX', 'handY', 'handRoll', 'propRoll', 'propPitch'];
   const LAYERS = ['expr', 'action', 'blink']; // later ones win on the eyes
   const ACTION_MARGIN = 6; // degrees an action may take the head past headYaw / headPitch
   const HANDOFF = 0.2; // s: a replaced action's head motion fades out over this
@@ -1592,6 +1638,13 @@
     blink2: {
       layer: 'blink',
       tracks: { lid: [[0, 'base'], [0.08, 0, 'in'], [0.2, 'base', 'out'], [0.27, 'base'], [0.35, 0, 'in'], [0.5, 'base', 'out']] },
+    },
+    fan: {
+      tracks: {
+        handY: [[0, 0], [0.34, 0.036, 'out'], [0.9, 0.028], [1.42, 0.034], [1.94, 0]],
+        handRoll: [[0, 0], [0.34, -7], [0.65, 3], [0.98, -6], [1.28, 3], [1.58, -4], [1.94, 0]],
+        propPitch: [[0, 0], [0.34, -14], [0.63, 39], [0.96, -14], [1.25, 36], [1.56, -10], [1.94, 0]],
+      },
     },
     nod: { tracks: { pitch: [[0, 0], [0.17, 9], [0.36, -2], [0.54, 6], [0.78, 0]] } },
     shake: { tracks: { yaw: [[0, 0], [0.14, -11, 'out'], [0.33, 10], [0.51, -7], [0.67, 4], [0.84, 0]] } },
@@ -1686,7 +1739,7 @@
     }
 
     static get observedAttributes() {
-      return ['pose', 'idle', 'light', 'shade', 'src', 'eyes', 'hair', 'back', 'rig', 'pack', 'track', 'expression', 'blink'];
+      return ['pose', 'idle', 'light', 'shade', 'src', 'eyes', 'hair', 'back', ...HELD, 'rig', 'pack', 'track', 'expression', 'blink'];
     }
 
     constructor() {
@@ -1803,7 +1856,7 @@
       }
       if (!this.isConnected) return;
       if (name === 'rig' || name === 'pack') this.reset();
-      else if (['src', 'eyes', 'hair', 'back'].includes(name)) this.load();
+      else if (['src', 'eyes', 'hair', 'back', ...HELD].includes(name)) this.load();
       if (name === 'track') {
         this.unbindTracking();
         this.bindTracking();
@@ -1861,6 +1914,7 @@
           optional(eyes), // no eye layer → head turn only
           optional(hair), // no front-hair layer → no bangs parallax
           optional(back), // no back layer → src is the whole head
+          ...HELD.map((key) => optional(attr(key, key))),
         ]);
         // where the eyes are, for the expressions (nothing to wait for the second time)
         const floatTex = this.config.hairFloat && tex[2] ? await r.floatMap(src, this.config.hairFloat[0]) : null;
@@ -1869,6 +1923,7 @@
         const eyeGeo = tex[1] && this.config.eyes ? await r.eyeGeometry(eyes, this.config.eyes.mode === 'sprite' ? 2 : 1) : null;
         if (token !== this.loading) return; // superseded by a newer load
         [this.tex, this.eyesTex, this.hairTex, this.backTex] = tex;
+        this.held = tex.slice(4).some(Boolean) ? Object.fromEntries(HELD.map((key, i) => [key, tex[4 + i]])) : null;
         this.eyeGeo = eyeGeo;
         this.floatTex = floatTex;
         this.shellMap = shellMap;
@@ -2066,7 +2121,8 @@
 
     // Every channel's value right now: the expression, then the clips layered on top.
     computeFx(layers = LAYERS) {
-      const fx = { ...this.expr, yaw: 0, pitch: 0, roll: 0, x: 0, y: 0, sy: 0 };
+      const fx = { ...this.expr };
+      for (const ch of BODY_CHANNELS) fx[ch] = 0;
       const apply = (c) => {
         for (const ch in c.clip.tracks) {
           const keys = c.clip.tracks[ch];
@@ -2135,7 +2191,7 @@
 
   // Every attribute is also a string property (el.rig = 'mine', el.pose = [10, -5]), so
   // frameworks that prefer setting properties (React 19, Vue) just work. null removes it.
-  const REFLECTED = ['rig', 'pack', 'track', 'pose', 'idle', 'light', 'shade', 'src', 'eyes', 'hair', 'back', 'fallback', 'expression', 'blink'];
+  const REFLECTED = ['rig', 'pack', 'track', 'pose', 'idle', 'light', 'shade', 'src', 'eyes', 'hair', 'back', ...HELD, 'fallback', 'expression', 'blink'];
   for (const name of REFLECTED)
     Object.defineProperty(BotAvatar.prototype, name, {
       configurable: true,

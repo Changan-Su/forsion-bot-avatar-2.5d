@@ -10,11 +10,14 @@ const m = useMaker();
 const over = ref(false);
 const input = ref<HTMLInputElement | null>(null);
 
-const ROLES: { key: SvgLayerRole; label: 'back' | 'face' | 'eyes' | 'hair' | 'ignore' }[] = [
+const ROLES: { key: SvgLayerRole; label: SvgLayerRole }[] = [
   { key: 'back', label: 'back' },
   { key: 'face', label: 'face' },
   { key: 'eyes', label: 'eyes' },
   { key: 'hair', label: 'hair' },
+  { key: 'palm', label: 'palm' },
+  { key: 'prop', label: 'prop' },
+  { key: 'hand', label: 'hand' },
   { key: 'ignore', label: 'ignore' },
 ];
 
@@ -134,7 +137,7 @@ function onKey(e: KeyboardEvent) {
 .name { font-size: 13.5px; font-weight: 600; color: var(--text); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .lid { font-size: 11.5px; color: var(--text-3); font-family: ui-monospace, monospace; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 
-.roles { display: flex; flex-wrap: wrap; gap: 4px; flex: none; }
+.roles { display: flex; flex-wrap: wrap; gap: 4px; max-width: 70%; }
 .role {
   padding: 4px 9px; border-radius: 999px; border: 1px solid var(--border);
   background: var(--surface); color: var(--text-2); font: inherit; font-size: 12px; font-weight: 550;
@@ -155,6 +158,6 @@ function onKey(e: KeyboardEvent) {
 
 @media (max-width: 640px) {
   .layer-row { flex-wrap: wrap; }
-  .roles { width: 100%; }
+  .roles { width: 100%; max-width: none; }
 }
 </style>
