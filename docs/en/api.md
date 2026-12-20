@@ -48,7 +48,7 @@ Instead of a pack you can give the layers directly. They are listed back to fron
 | `src` | The head layer (or the whole drawing when there is no `back`). A square, power-of-two image works best. |
 | `hair` | Optional. The front hair (bangs and locks in front of the face), drawn slightly in front of the head. |
 | `eyes` | Optional. The eyes as their own layer. In sprite mode this is the eyes alone as RGBA; in mask mode (only the legacy `rin-side`) R is eye coverage, G where the eyes may show, B the area to paint out. |
-| `palm` `prop` `hand` | Optional. The palm sits behind the item and the fingers sit in front. See [Hands and props](maker.md#hands-and-props). |
+| `palm` `prop` `hand` | Optional. The palm sits behind the item. A small circle or fingers cover the handle in front. See [Hands and props](maker.md#hands-and-props). |
 | `fallback` | Optional. A flat image shown when WebGL is unavailable. Defaults to the pack's flat drawing, else `src`. |
 
 Images must be same-origin or CORS-enabled. Data URLs always work.

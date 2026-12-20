@@ -143,7 +143,7 @@ const zh = {
     held: {
       title: '手持道具', fan: '装上折扇', upload: '导入道具 SVG', remove: '移除道具',
       sample: '下载折扇模板', busy: '正在读取道具…',
-      hint: '在方形画布上用 palm、prop、hand 分别画手掌、道具和手指。放到想要的位置后导入。',
+      hint: '在方形画布上用 prop 画道具，用 hand 画握住它的小圆球。需要时可在道具后面加一层 palm。',
     },
     step3: {
       title: '微调',
@@ -202,7 +202,7 @@ const zh = {
       rowSub: '悬停这一行时它会看向鼠标',
       layers: '拆出来的图层',
     },
-    layer: { back: '后发', face: '脸', hair: '前发', eyes: '眼睛', palm: '手掌', prop: '道具', hand: '手指' },
+    layer: { back: '后发', face: '脸', hair: '前发', eyes: '眼睛', palm: '手掌', prop: '道具', hand: '小手' },
   },
   newMaker: {
     lead: '用 Google AI Studio 或 Google Flow（配合 Tools 里的 SVG Editor）由 AI 原生拆图层并导出单文件 SVG，拖进来自动归类后发、脸、眼睛、前发与独立头饰，1 秒内出成品',
@@ -222,9 +222,9 @@ const zh = {
       loaded: '已解析出 {n} 个透明图层 · 点此可更换 SVG',
       replace: '更换文件',
       layersTitle: '解析出的图层（从顶到底）',
-      layersHint: '手掌放在道具后面，手指放在前面。点击标签可更改归属',
+      layersHint: '小手放在道具前面，背后的手掌可以省略。点击标签可更改归属',
     },
-    role: { back: '后发', face: '脸', eyes: '眼睛', hair: '前发', palm: '手掌', prop: '道具', hand: '手指', ignore: '隐藏' },
+    role: { back: '后发', face: '脸', eyes: '眼睛', hair: '前发', palm: '手掌', prop: '道具', hand: '小手', ignore: '隐藏' },
   },
   tweak: {
     depth: '立体感',

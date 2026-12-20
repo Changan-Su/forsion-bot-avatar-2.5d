@@ -144,7 +144,7 @@ const en: Messages = {
     held: {
       title: 'Handheld prop', fan: 'Add folding fan', upload: 'Import prop SVG', remove: 'Remove prop',
       sample: 'Download fan template', busy: 'Reading prop…',
-      hint: 'On a square canvas, position the palm, prop and fingers in groups named palm, prop and hand before importing.',
+      hint: 'On a square canvas, draw the item in prop and a small circle over the handle in hand. Add a palm layer behind the item if needed.',
     },
     step3: {
       title: 'Fine-tune',
@@ -203,7 +203,7 @@ const en: Messages = {
       rowSub: 'Hover this row and it looks at the pointer',
       layers: 'Split layers',
     },
-    layer: { back: 'Back hair', face: 'Face', hair: 'Bangs', eyes: 'Eyes', palm: 'Palm', prop: 'Prop', hand: 'Fingers' },
+    layer: { back: 'Back hair', face: 'Face', hair: 'Bangs', eyes: 'Eyes', palm: 'Palm', prop: 'Prop', hand: 'Hand' },
   },
   newMaker: {
     lead: 'Use AI in Google AI Studio or Google Flow (with Tools → SVG Editor) to split your bot avatar into native transparent RGBA layers, export one .svg, and drop it in',
@@ -223,9 +223,9 @@ const en: Messages = {
       loaded: '{n} transparent layers parsed · click to replace SVG',
       replace: 'Replace',
       layersTitle: 'Parsed layers (top to bottom)',
-      layersHint: 'Place the palm behind the prop and fingers in front. Click a label to reassign a layer.',
+      layersHint: 'Place the hand in front of the prop. The palm behind it is optional. Click a label to reassign a layer.',
     },
-    role: { back: 'Back', face: 'Face', eyes: 'Eyes', hair: 'Front', palm: 'Palm', prop: 'Prop', hand: 'Fingers', ignore: 'Hide' },
+    role: { back: 'Back', face: 'Face', eyes: 'Eyes', hair: 'Front', palm: 'Palm', prop: 'Prop', hand: 'Hand', ignore: 'Hide' },
   },
   tweak: {
     depth: 'Depth',

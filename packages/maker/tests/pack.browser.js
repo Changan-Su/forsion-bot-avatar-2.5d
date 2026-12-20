@@ -151,6 +151,7 @@ async function checkHand(maker) {
   el.advance(0.6);
   el.applyPose();
   check(readPixels().some((v, i) => Math.abs(v - rest[i]) > 100) && el.fx.handY > 0, 'fan did not move');
+  check(el.fx.lid === 0 && el.fx.bend > 0.7 && el.fx.handY < 0.04, 'fan should stay below the smiling eyes');
   el.advance(2);
   await fan;
   el.applyPose();
