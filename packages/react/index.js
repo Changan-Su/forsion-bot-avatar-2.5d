@@ -17,7 +17,7 @@ const useIsoLayoutEffect = typeof window !== 'undefined' ? useLayoutEffect : use
 const core = () => (typeof window !== 'undefined' ? window.BotAvatar : undefined);
 
 export const BotAvatar = forwardRef(function BotAvatar(
-  { pack, rig, track, pose, idle, light, shade, expression, blink, src, eyes, hair, back, fallback, onLoad, className, ...rest },
+  { pack, rig, track, pose, idle, light, shade, expression, blink, src, eyes, hair, back, palm, prop, hand, fallback, onLoad, className, ...rest },
   ref,
 ) {
   const el = useRef(null);
@@ -64,6 +64,9 @@ export const BotAvatar = forwardRef(function BotAvatar(
     eyes,
     hair,
     back,
+    palm,
+    prop,
+    hand,
     fallback,
   });
 });

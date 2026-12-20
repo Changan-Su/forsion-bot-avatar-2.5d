@@ -26,6 +26,9 @@ export interface BotAvatarProps {
   eyes?: string;
   hair?: string;
   back?: string;
+  palm?: string;
+  prop?: string;
+  hand?: string;
   fallback?: string;
 }
 

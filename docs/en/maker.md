@@ -109,6 +109,33 @@ for example `#/import?pack=https%3A%2F%2Fgallery.bot-avatar.com%2Fapi%2Favatars%
 - Importing the same gallery avatar again says so and offers to replace the one you have or save a copy.
 - The gallery's address defaults to `https://gallery.bot-avatar.com` and can be overridden when the site is built: `VITE_GALLERY_ORIGIN=https://gallery.bot-avatar.com pnpm build`. The dev server (`pnpm dev`) also accepts a gallery running locally on `http://localhost:8787` or `http://127.0.0.1:8787` (`wrangler dev`).
 
+## Hands and props
+
+Import a finished JSON pack or build a head with the classic two-picture workflow. Under **Handheld prop**, click **Add folding fan**, then **Fan** to play the motion. Download the fan template to create another item, then click **Import prop SVG**. **Remove prop** returns to the head alone. Saving and downloading include the hand layers and the static fallback.
+
+The fan template has two layers. `prop` holds the fan and tassel. `hand` is a small circle over the handle. When you swap in a new item, make sure the circle overlaps its handle.
+
+A standalone SVG uses the square frame of the finished head texture. Maker reads the transparent `palm`, `prop` and `hand` groups, preserving the existing head textures and settings. Each import replaces the whole assembly and finds its grip. Adjust size, offset and follow, checking both sides for clipping as the head turns.
+
+```js
+const equipped = await AvatarMaker.withHand(pack, svgFile)
+const headOnly = await AvatarMaker.withHand(equipped, null)
+```
+
+You can also include the hand and head together on the same layered SVG canvas. In back-to-front order, name them `palm` (behind the item), `prop` (the complete item including the handle) and `hand` (a circle or fingers across the handle). All three sit above the bangs. Each is optional. Draw the covered parts of the face and hair so moving the item reveals no holes. The two-picture workflow does not extract hands.
+
+For a full avatar SVG, click the layer labels to change assignments. The maker places the grip at the center of the overlap between `hand` (or `palm`) and the item. With no overlap it uses the center of `hand`, `palm` or `prop`, in that order. Click Fan and adjust the grip sliders if the handle slips.
+
+Each pack has one grip. `rig.hand.scale` scales all three layers about the grip (default 1). `rig.hand.offset` translates the group in texture units, positive right and down (default `[0, 0]`). Set `rig.hand.grip` to normalized texture coordinates `[x, y]` from the top left (default `[0.5, 0.8]`). Set `rig.hand.follow` from 0 to 1 to control how far the hand moves with head turns (default 0.25). The whole assembly moves with `handX`, `handY` (texture widths, positive up) and `handRoll` (positive counterclockwise). Only the item rotates with `propRoll` and tilts with `propPitch` (up to 85°). Angles are in degrees. Reduced motion disables these tracks.
+
+```js
+await avatar.play('fan')
+await avatar.play({ tracks: {
+  handY: [[0, 0], [0.4, 0.05], [1, 0]],
+  propRoll: [[0, 0], [0.5, -12], [1, 0]]
+} })
+```
+
 ## Pack format
 
 ```json
@@ -123,7 +150,7 @@ for example `#/import?pack=https%3A%2F%2Fgallery.bot-avatar.com%2Fapi%2Favatars%
 }
 ```
 
-- `layers` are WebP data URLs: back hair, face, front hair, eyes, and the original flat picture. Only `face` is required.
+- `layers` contains image data URLs. Only `face` is required. Optional layers include `back`, `hair`, `eyes`, `palm`, `prop`, `hand` and the flat composite `flat`.
 - `rig` holds the automatically fitted parameters, with the meanings given in [Rig reference](rig.md).
 - `meta` records the detected skin color, the dark hair color, the alignment result, the size and color of the eyes (`eyes`; for eyes of two colors `color`, `L` and `light` are pairs `[left eye, right eye]`), and notes for the user.
 

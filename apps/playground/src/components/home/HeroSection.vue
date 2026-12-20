@@ -1,16 +1,14 @@
 <script setup lang="ts">
-import { ref } from 'vue';
-import type { AvatarAction } from '@bot-avatar/core';
-import { BotAvatar } from '@bot-avatar/vue';
-import { AvatarStage, CodePill, UiButton } from '@bot-avatar/ui';
+import { computed } from 'vue';
+import { useRoute } from 'vue-router';
+import { CodePill, UiButton } from '@bot-avatar/ui';
+import { demoAvatars } from '../../lib/avatars';
 import { rinProps } from '../../lib/rin';
 import { t } from '../../i18n';
+import HeroStage from './HeroStage.vue';
 
-const big = ref<InstanceType<typeof BotAvatar> | null>(null);
-// clicking her cycles through the actions
-const cycle: AvatarAction[] = ['nod', 'happy', 'shake', 'blink', 'angry'];
-let next = 0;
-const poke = () => big.value?.play(cycle[next++ % cycle.length]);
+const route = useRoute();
+const avatar = computed(() => demoAvatars.value.find(a => a.id === route.query.avatar)?.bind ?? rinProps);
 </script>
 
 <template>
@@ -33,16 +31,7 @@ const poke = () => big.value?.play(cycle[next++ % cycle.length]);
         />
       </div>
 
-      <div class="visual">
-        <AvatarStage tall>
-          <button type="button" class="poke" :aria-label="t('common.actions')" @click="poke">
-            <BotAvatar ref="big" v-bind="rinProps" track="page" />
-          </button>
-          <template #footer>
-            <p class="hint">{{ t('home.hero.hint') }}</p>
-          </template>
-        </AvatarStage>
-      </div>
+      <HeroStage :avatar="avatar" />
     </div>
   </section>
 </template>
@@ -64,11 +53,6 @@ h1 { font-size: clamp(38px, 5.6vw, 64px); font-weight: 780; letter-spacing: -0.0
 .lead { font-size: 17.5px; line-height: 1.7; color: var(--text-2); max-width: 34em; }
 .ctas { display: flex; flex-wrap: wrap; gap: 10px; }
 .copy :deep(.pill) { width: max-content; max-width: 100%; }
-
-.visual { min-width: 0; }
-.poke { border: 0; padding: 0; background: none; cursor: pointer; border-radius: 50%; }
-.poke :deep(bot-avatar) { width: min(270px, 58vw); }
-.hint { color: var(--text-3); font-size: 13px; text-align: center; }
 
 @media (max-width: 860px) {
   .hero { padding: 40px 0 32px; }

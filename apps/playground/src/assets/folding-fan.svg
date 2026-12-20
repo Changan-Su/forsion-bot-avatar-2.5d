@@ -1,0 +1,33 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1024 1024">
+  <title>Folding fan</title>
+  <!-- The round grip sits just below the cheek in the finished texture. -->
+  <g id="prop" transform="translate(278 919) rotate(5) scale(.69) translate(-184 -880)">
+    <path fill="none" stroke="#bd9256" stroke-width="7" d="M184 880Q248 888 279 926"/>
+    <path fill="#465677" d="M279 926Q302 929 324 968Q305 987 275 986Q263 950 279 926Z"/>
+    <path fill="#8195ae" d="M278 935Q295 954 304 981L289 985Z"/>
+    <circle cx="279" cy="927" r="12" fill="#dfb578"/>
+    <!-- Ivory paper leaf and alternating folded panels -->
+    <path fill="#43445a" d="M184 888L57 670A247 247 0 0 1 431 884Z"/>
+    <path fill="#fff9ea" d="M184 880L71 672A237 237 0 0 1 421 870Z"/>
+    <path fill="#f1e1d1" d="M184 880L71 672L99 658ZM184 880L148 646L183 642ZM184 880L230 647L268 657ZM184 880L305 677L338 699ZM184 880L367 729L390 762ZM184 880L407 800L417 837Z"/>
+    <path fill="none" stroke="#c99f60" stroke-width="4" d="M79 685A222 222 0 0 1 406 870"/>
+    <path fill="none" stroke="#c69e65" stroke-width="2.5" d="M184 880L98 659M184 880L183 644M184 880L268 658M184 880L338 700M184 880L391 764"/>
+    <!-- A red-crowned crane in flight, facing left -->
+    <circle cx="161" cy="709" r="25" fill="#f0b374"/>
+    <path fill="#343847" d="M127 745L162 736Q176 731 182 749C190 770 207 765 222 763C237 756 235 728 254 715Q281 699 302 684Q299 701 279 716L308 702Q301 721 280 730L306 724Q299 740 273 745L296 745Q285 760 267 759L281 765Q276 772 257 772L290 793L257 783L266 792Q239 788 226 780Q193 780 178 759Q174 745 164 744Z"/>
+    <path fill="#68758b" d="M218 771Q241 769 246 741Q250 728 269 720Q251 738 249 755Q245 770 218 771Z"/>
+    <path fill="#b94738" d="M155 738Q171 725 180 743L169 739Z"/>
+    <!-- Rounded guards and short radial ribs -->
+    <path fill="#fff3df" stroke="#414057" stroke-width="7" d="M184 880L136 795A98 98 0 0 1 282 878Z"/>
+    <path fill="none" stroke="#414057" stroke-width="8" stroke-linejoin="round"
+      d="M156 786L184 880L183 783M211 786L184 880L237 799M259 818L184 880L273 844"/>
+    <path fill="none" stroke="#39394c" stroke-width="17" stroke-linejoin="round" stroke-linecap="round"
+      d="M64 671L184 880L424 877"/>
+    <path fill="none" stroke="#d8b47b" stroke-width="3" d="M63 671L182 877L424 876"/>
+  </g>
+  <g id="hand">
+    <circle cx="278" cy="919" r="48" fill="#edbaa1"/>
+    <circle cx="278" cy="915" r="45" fill="#ffe7d6"/>
+    <path fill="#fff5e9" d="M243 915C241 897 254 881 270 880C279 879 280 889 272 890Q253 894 251 915C250 922 244 922 243 915Z"/>
+  </g>
+</svg>

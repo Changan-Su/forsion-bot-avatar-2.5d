@@ -1,26 +1,27 @@
 <script setup lang="ts">
-import { ref } from 'vue';
+import { computed, ref } from 'vue';
 import { BotAvatar } from '@bot-avatar/vue';
 import { ActionBar, AvatarStage, UiBadge } from '@bot-avatar/ui';
 import ChatRow from '../avatar/ChatRow.vue';
 import LayerGrid from './LayerGrid.vue';
-import { actionItems } from '../../lib/avatars';
+import { actionsFor } from '../../lib/actions';
 import { rinProps } from '../../lib/rin';
 import { useMaker } from '../../composables/maker';
 import { t } from '../../i18n';
 
 /** The live preview: big (following the page), in a list row, and the split layers. */
 const m = useMaker();
+const actions = computed(() => actionsFor(m.draft.value));
 const big = ref<InstanceType<typeof BotAvatar> | null>(null);
 </script>
 
 <template>
   <aside class="preview" :aria-label="t('maker.preview.label')">
     <AvatarStage>
-      <BotAvatar v-if="m.draft.value" id="big" ref="big" :pack="m.draft.value" track="page" />
+      <BotAvatar v-if="m.draft.value" id="big" ref="big" :pack="m.draft.value" track="page" @avatar-fallback="m.flatPreview.value = true" />
       <BotAvatar v-else id="big" ref="big" v-bind="rinProps" track="page" />
       <template #footer>
-        <ActionBar :target="big" :actions="actionItems" :label="t('common.actions')" center />
+        <ActionBar :target="big" :actions="actions" :label="t('common.actions')" center />
         <p id="stageText" class="caption">
           <template v-if="!m.current.value">{{ t('maker.preview.sample') }}</template>
           <template v-else>

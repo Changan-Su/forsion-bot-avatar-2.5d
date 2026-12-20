@@ -13,7 +13,7 @@ import * as Vue from 'vue';
 import '@bot-avatar/core';
 
 const { defineComponent, h, ref, watch, onUnmounted, toRaw } = Vue;
-const ATTRS = ['track', 'shade', 'expression', 'blink', 'src', 'eyes', 'hair', 'back', 'fallback'];
+const ATTRS = ['track', 'shade', 'expression', 'blink', 'src', 'eyes', 'hair', 'back', 'palm', 'prop', 'hand', 'fallback'];
 let seq = 0;
 
 const core = () => (typeof window !== 'undefined' ? window.BotAvatar : undefined);
@@ -44,6 +44,9 @@ export const BotAvatar = defineComponent({
     eyes: { type: String, default: undefined },
     hair: { type: String, default: undefined },
     back: { type: String, default: undefined },
+    palm: { type: String, default: undefined },
+    prop: { type: String, default: undefined },
+    hand: { type: String, default: undefined },
     fallback: { type: String, default: undefined },
   },
   emits: ['load'],

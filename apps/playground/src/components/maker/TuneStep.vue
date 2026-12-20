@@ -3,6 +3,7 @@ import MakerStep from './MakerStep.vue';
 import FaceColorField from './FaceColorField.vue';
 import EyeColorField from './EyeColorField.vue';
 import SkinColorField from './SkinColorField.vue';
+import HandField from './HandField.vue';
 import { RangeField } from '@bot-avatar/ui';
 import { useMaker } from '../../composables/maker';
 import { t } from '../../i18n';
@@ -17,6 +18,7 @@ const m = useMaker();
       <EyeColorField v-if="m.canTint.value" />
       <SkinColorField v-if="m.mode.value === 'classic'" />
     </div>
+    <HandField />
     <div class="sliders">
       <RangeField
         v-for="tw in m.visibleTweaks.value" :id="'tw-' + tw.key" :key="tw.key" v-model="m.tweaks[tw.key]"

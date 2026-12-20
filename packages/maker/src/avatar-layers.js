@@ -721,11 +721,34 @@
       }
   }
 
-  function restCheck(F, back, faceL, eyesL, hair) {
+  const HELD = ['palm', 'prop', 'hand'];
+
+  // The handle usually crosses the visible fingers. If there is no overlap,
+  // rotate about the center of the hand (or the only supplied layer).
+  function gripOf({ palm, prop, hand }, U, V) {
+    const base = hand || palm || prop;
+    const { w, h } = base;
+    let sx = 0, sy = 0, count = 0;
+    const overlap = prop && base !== prop;
+    if (overlap) {
+      for (let i = 0; i < w * h; i++) {
+        if (base.a[i] < 0.5 || prop.a[i] < 0.5) continue;
+        sx += i % w;
+        sy += Math.floor(i / w);
+        count++;
+      }
+    }
+    if (count) return [U(sx / count), V(sy / count)];
+    const b = bbox(base.a, w, h);
+    return [U((b.x0 + b.x1) / 2), V((b.y0 + b.y1) / 2)];
+  }
+
+  function restCheck(F, back, faceL, eyesL, hair, held) {
     const { w, h } = F, n = w * h;
     let sum = 0, off = 0, cnt = 0;
     const stack = blank(w, h), diff = blank(w, h);
     const TINT = { back: [70, 120, 255], face: [255, 220, 0], eyes: [0, 230, 230], hair: [255, 0, 200] };
+    const stackLayers = [['back', back], ['face', faceL], ['eyes', eyesL], ['hair', hair], ...Object.entries(held)];
     const over = (dst, Lr, i) => {
       const a = Lr.a[i];
       if (a <= 0) return false;
@@ -738,7 +761,7 @@
     for (let i = 0; i < n; i++) {
       const c = [0, 0, 0, 0];
       let top = null;
-      for (const [k, Lr] of [['back', back], ['face', faceL], ['eyes', eyesL], ['hair', hair]]) if (Lr && over(c, Lr, i)) top = k;
+      for (const [k, Lr] of stackLayers) if (Lr && over(c, Lr, i)) top = k;
       stack.a[i] = c[3];
       if (c[3] > 0) (stack.r[i] = c[0] / c[3]), (stack.g[i] = c[1] / c[3]), (stack.b[i] = c[2] / c[3]);
       let tint = null;
@@ -746,7 +769,7 @@
         const d = c[3] < 0.5 ? 255 : Math.max(Math.abs(c[0] / c[3] - F.r[i]), Math.abs(c[1] / c[3] - F.g[i]), Math.abs(c[2] / c[3] - F.b[i]));
         sum += d;
         cnt++;
-        if (d > 40) (off++, (tint = top ? TINT[top] : [255, 40, 40]));
+        if (d > 40) (off++, (tint = TINT[top] || [255, 40, 40]));
       } else if (F.a[i] < 0.5 && c[3] > 0.5) tint = [255, 255, 255];
       diff.a[i] = Math.max(F.a[i], c[3]);
       const col = tint || [F.r[i] * 0.35, F.g[i] * 0.35, F.b[i] * 0.35];
@@ -777,7 +800,7 @@
     return { skin, skinLab: lab(...skin), face, fb, fcx, fcy };
   }
 
-  async function assemblePack({ F, back, faceL, hair, eyesL, eyeSpec, pair, eyeCore, skin, skinLab, dark, face, fb, fcx, fcy, opts, step, notes, metaExtra, losslessEyes = false }) {
+  async function assemblePack({ F, back, faceL, hair, eyesL, eyeSpec, pair, eyeCore, skin, skinLab, dark, face, fb, fcx, fcy, opts, step, notes, metaExtra, held = {}, losslessEyes = false }) {
     const { w, h } = F, n = w * h;
 
     await step('生成贴图');
@@ -828,7 +851,8 @@
       flat: encode(F, 0.9),
     };
 
-    const rc = restCheck(F, back, faceL, pair ? eyesL : null, hair);
+    for (const [key, image] of Object.entries(held)) layers[key] = encode(image, 0.96);
+    const rc = restCheck(F, back, faceL, pair ? eyesL : null, hair, held);
     const debug = opts.debug ? { stack: encode(rc.stack), restDiff: encode(rc.diff) } : undefined;
 
     await step('计算头型参数');
@@ -994,6 +1018,7 @@
       overflow: 0.1,
       zoom,
     });
+    if (Object.keys(held).length) rig.hand = { grip: gripOf(held, U, V) };
     if (!rig.eyes) delete rig.eyes;
     if (rig.zoom === 1) delete rig.zoom;
 
@@ -1165,6 +1190,9 @@
   function guessSvgRole(id) {
     const s = (id || '').toLowerCase().replace(/[-_]+/g, ' ');
     if (/\b(bg|background|backdrop|canvas)\b/.test(s)) return 'ignore';
+    if (/\b(palm|back hand)\b/.test(s)) return 'palm';
+    if (/\b(prop|held item|tool|fan)\b/.test(s)) return 'prop';
+    if (/\b(hand|hands|fingers|thumb)\b/.test(s)) return 'hand';
     if (/\b(eye|eyes|pupil|pupils|iris)\b/.test(s)) return 'eyes';
     if (/\b(back hair|rear hair|back|behind|halo|wing|wings|tail|ponytail|twintail)\b/.test(s)) return 'back';
     if (/\b(front hair|bangs|bang|fringe|side hair|side lock|locks)\b/.test(s)) return 'hair';
@@ -1324,6 +1352,64 @@
     return { width: Math.round(vw), height: Math.round(vh), layers: parsed };
   }
 
+  function drawLayers(images, width, height) {
+    const c = canvas(width, height);
+    const ctx = c.getContext('2d');
+    ctx.imageSmoothingQuality = 'high';
+    for (const image of images) ctx.drawImage(image, 0, 0, width, height);
+    return c;
+  }
+
+  async function composeFlatLayer(layers, hand = {}) {
+    const load = keys => Promise.all(keys.map(k => layers[k]).filter(Boolean).map(loadImageEl));
+    const [head, held] = await Promise.all([load(['back', 'face', 'eyes', 'hair']), load(HELD)]);
+    const { naturalWidth: w, naturalHeight: h } = head[0];
+    const c = drawLayers(head, w, h);
+    if (held.length) {
+      // Match the WebGL rest pose, including scaling about a manual pivot.
+      const bound = (v, lo, hi, fallback) => Number.isFinite(v) ? Math.min(hi, Math.max(lo, v)) : fallback;
+      const s = bound(hand.scale, 0.1, 2, 1);
+      const dx = bound(hand.offset?.[0], -1, 1, 0) + (1 - s) * bound(hand.grip?.[0], 0, 1, 0.5);
+      const dy = bound(hand.offset?.[1], -1, 1, 0) + (1 - s) * bound(hand.grip?.[1], 0, 1, 0.8);
+      const ctx = c.getContext('2d');
+      ctx.setTransform(s, 0, 0, s, dx * w, dy * h);
+      for (const img of held) ctx.drawImage(img, 0, 0, w, h);
+    }
+    const webp = c.toDataURL('image/webp', 0.9);
+    return webp.startsWith('data:image/webp') ? webp : c.toDataURL('image/png');
+  }
+
+  // The prop SVG uses the *finished* texture frame. Never fit or crop the head again:
+  // this also works on a saved pack without either original picture.
+  async function withHand(pack, svg) {
+    const layers = { ...pack.layers };
+    const rig = { ...pack.rig };
+    for (const key of HELD) delete layers[key];
+    delete rig.hand;
+    if (svg !== null) {
+      const parsed = await parseSvgLayers(svg);
+      const held = {};
+      for (const key of HELD) {
+        const items = parsed.layers.filter(l => l.role === key);
+        if (!items.length) continue;
+        const images = await Promise.all(items.map(l => loadImageEl(l.src)));
+        const c = drawLayers(images, OUT, OUT);
+        const pixels = c.getContext('2d').getImageData(0, 0, OUT, OUT).data;
+        // Prefer a solid grip, but keep translucent-only props such as glass.
+        let a = mapMask(OUT * OUT, i => pixels[4 * i + 3] >= 128);
+        if (!a.some(Boolean)) a = mapMask(OUT * OUT, i => pixels[4 * i + 3] > 0);
+        if (!a.some(Boolean)) continue;
+        held[key] = { a, w: OUT, h: OUT };
+        layers[key] = c.toDataURL('image/png');
+      }
+      if (!Object.keys(held).length) throw new Error('道具 SVG 需要可见的 palm、prop 或 hand 图层');
+      const uv = p => p / OUT;
+      rig.hand = { grip: gripOf(held, uv, uv) };
+    }
+    layers.flat = await composeFlatLayer(layers, rig.hand);
+    return { ...pack, rig, layers };
+  }
+
   // Build a <bot-avatar> pack directly from native RGBA transparent layers (zero green-screen
   // keying, zero alignment search). Layers in each bucket are composited in their exact Z-order.
   async function buildFromSvgLayers(items, opts = {}) {
@@ -1343,11 +1429,8 @@
     const composeBucket = (list) => {
       const p = blank(w, h);
       if (!list.length) return p;
-      const c = canvas(w, h);
-      const ctx = c.getContext('2d');
-      ctx.imageSmoothingQuality = 'high';
-      for (const it of list) ctx.drawImage(it.img, 0, 0, w, h);
-      const d = ctx.getImageData(0, 0, w, h).data;
+      const c = drawLayers(list.map(it => it.img), w, h);
+      const d = c.getContext('2d').getImageData(0, 0, w, h).data;
       for (let i = 0; i < n; i++) {
         p.r[i] = d[i * 4];
         p.g[i] = d[i * 4 + 1];
@@ -1357,7 +1440,19 @@
       return p;
     };
 
-    const F = composeBucket(loaded);
+    // Include held items in the shared crop (and hence zoom/grip UVs), flat image
+    // and rest check. Exclude them from eye extraction, since they may cover the face.
+    const headItems = loaded.filter((it) => !HELD.includes(it.role));
+    const held = {};
+    const ordered = [...headItems];
+    for (const key of HELD) {
+      const items = loaded.filter((it) => it.role === key);
+      if (items.length) {
+        held[key] = composeBucket(items);
+        ordered.push(...items);
+      }
+    }
+    const F = composeBucket(ordered);
     const back = composeBucket(loaded.filter((it) => it.role === 'back'));
     const faceL = composeBucket(loaded.filter((it) => it.role === 'face'));
     const hair = composeBucket(loaded.filter((it) => it.role === 'hair'));
@@ -1385,7 +1480,8 @@
       }
     } else {
       await step('提取并绘制眼睛');
-      const res = extractAndDrawEyes(F, faceL, hair, face, fb, fcx, skin, eyesL);
+      const uncovered = headItems.length === loaded.length ? F : composeBucket(headItems);
+      const res = extractAndDrawEyes(uncovered, faceL, hair, face, fb, fcx, skin, eyesL);
       pair = res.pair;
       eyeCore = res.eyeCore;
       eyesL = res.eyesL;
@@ -1400,12 +1496,14 @@
 
     return assemblePack({
       F, back, faceL, hair, eyesL, eyeSpec, pair, eyeCore, skin, skinLab, dark, face, fb, fcx, fcy, opts, step, notes,
-      losslessEyes: true,
+      held, losslessEyes: true,
       metaExtra: { source: 'svg', layerCount: active.length },
     });
   }
 
   window.AvatarMaker.buildLayers = buildLayers;
   window.AvatarMaker.parseSvgLayers = parseSvgLayers;
+  window.AvatarMaker.withHand = withHand;
+  window.AvatarMaker.composeFlatLayer = composeFlatLayer;
   window.AvatarMaker.buildFromSvgLayers = buildFromSvgLayers;
 })();

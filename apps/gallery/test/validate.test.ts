@@ -80,6 +80,15 @@ describe('checkPack', () => {
     expect(checkPack(p)).toMatchObject({ ok: false, code: 'invalid_pack' });
   });
 
+  it.each(['palm', 'prop', 'hand'] as const)('validates and retains the %s layer', (key) => {
+    const p = smallPack();
+    p.layers[key] = tinyWebp();
+    const result = checkPack(p);
+    expect(result.ok && JSON.parse(result.value.json).layers[key]).toBe(p.layers[key]);
+    p.layers[key] = 'https://example.com/remote.webp';
+    expect(checkPack(p).ok).toBe(false);
+  });
+
   it('rejects unknown layer keys', () => {
     const p = smallPack();
     (p.layers as Record<string, unknown>).extra = tinyWebp();

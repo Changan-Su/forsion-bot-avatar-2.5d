@@ -8,7 +8,7 @@ import { refreshSaved, removeSaved, newId } from '../lib/saved';
 import { BACKUP_FORMAT, addRecords, readBackup } from '../lib/backup';
 import { galleryHost, publishToGallery, type PublishResult } from '../lib/gallery';
 import { TWEAKS, defaultTweaks, applyTweaks, type Rig, type Tweaks } from '../lib/tweaks';
-import { composeFlatLayer, prepareFaceCache, renderRecoloredFace, type FaceCache } from '../lib/recolor';
+import { prepareFaceCache, renderRecoloredFace, type FaceCache } from '../lib/recolor';
 import { t, type MsgKey } from '../i18n';
 import { makerText } from '../i18n/maker';
 
@@ -27,6 +27,7 @@ interface Current {
   pack: AvatarPack;
   skin: RGB | null;
   fileVer: number;
+  handSource?: Blob | null;
 }
 
 /** A status line: a message key, or raw text from the maker (translated when shown). */
@@ -37,7 +38,7 @@ interface Status {
   error?: boolean;
 }
 
-const LAYERS = ['back', 'face', 'hair', 'eyes'] as const;
+const LAYERS = ['back', 'face', 'eyes', 'hair', 'palm', 'prop', 'hand'] as const;
 export const toHex = (c: RGB) => '#' + c.map((v) => v.toString(16).padStart(2, '0')).join('');
 
 export function createMaker(initialMode: MakerMode = 'svg') {
@@ -50,6 +51,7 @@ export function createMaker(initialMode: MakerMode = 'svg') {
   const svgParsing = ref(false);
   // bumps whenever the core source changes (recolor / role toggles keep sliders intact)
   let fileVer = 0;
+  let svgRead = 0;
   const canBuild = computed(() =>
     mode.value === 'svg' ? svgLayers.value.some((l) => l.role === 'face') : !!(files.front && files.nofront),
   );
@@ -70,8 +72,10 @@ export function createMaker(initialMode: MakerMode = 'svg') {
     if (slot !== 'recolor') fileVer++;
     srcVer.value++;
   }
-  async function setSvg(f: Blob | null, savedRoles?: Record<string, SvgLayerRole>, autoBuild = true) {
+  async function setSvg(f: Blob | null, savedRoles?: Record<string, SvgLayerRole>, autoBuild = true, restoring = false) {
+    const read = ++svgRead;
     if (!f) {
+      svgParsing.value = false;
       svgFile.value = null;
       svgFileName.value = '';
       svgLayers.value = [];
@@ -84,12 +88,18 @@ export function createMaker(initialMode: MakerMode = 'svg') {
     notes.value = [];
     try {
       const parsed = await AvatarMaker.parseSvgLayers(f);
+      if (read !== svgRead) return;
       if (savedRoles) {
         for (const l of parsed.layers) if (savedRoles[l.id]) l.role = savedRoles[l.id];
       }
       svgFile.value = f;
       svgFileName.value = (f as File).name || 'avatar.svg';
       svgLayers.value = parsed.layers;
+      // openRecord already counted this source before starting the async read.
+      if (restoring) {
+        status.value = {};
+        return;
+      }
       fileVer++;
       srcVer.value++;
       if (autoBuild) {
@@ -97,10 +107,11 @@ export function createMaker(initialMode: MakerMode = 'svg') {
         else status.value = { raw: '请至少指定一个图层作为「脸」', error: true };
       }
     } catch (err) {
+      if (read !== svgRead) return;
       console.error(err);
       status.value = { key: 'maker.step2.failed', raw: String((err as Error).message || err), error: true };
     } finally {
-      svgParsing.value = false;
+      if (read === svgRead) svgParsing.value = false;
     }
   }
   function setSvgRole(id: string, role: SvgLayerRole) {
@@ -144,6 +155,9 @@ export function createMaker(initialMode: MakerMode = 'svg') {
   const status = ref<Status>({});
   const notes = ref<string[]>([]);
   const building = ref(false);
+  const handBusy = ref(false);
+  const handError = ref('');
+  let handRead = 0;
   const isSaved = ref(false);
   const saveStatus = ref<Status>({});
   let again = false;
@@ -154,6 +168,9 @@ export function createMaker(initialMode: MakerMode = 'svg') {
   const notesText = computed(() => notes.value.map(makerText));
 
   function adopt(c: Current, tw: Tweaks, tint: EyeTint | null = null, fTint: RGB | null = null) {
+    handRead++;
+    handBusy.value = false;
+    handError.value = '';
     current.value = c;
     faceCache = null;
     recoloredFace.value = null;
@@ -163,9 +180,40 @@ export function createMaker(initialMode: MakerMode = 'svg') {
     Object.assign(tweaks, tw);
   }
 
+  // A separate hand asset can be applied to an imported JSON without any of its
+  // source pictures. Preserve the fitted base and every non-hand slider.
+  async function setHand(source: Blob | null) {
+    const c = current.value;
+    if (!c || building.value) return;
+    const read = ++handRead;
+    handBusy.value = true;
+    handError.value = '';
+    try {
+      const pack = await AvatarMaker.withHand({ ...c.pack, rig: c.base }, source);
+      if (read !== handRead || c !== current.value) return;
+      current.value = { ...c, pack, base: pack.rig, handSource: source };
+      Object.assign(tweaks, { handX: 0, handY: 0, handScale: 1, follow: 0.25 });
+      const grip = pack.rig.hand?.grip;
+      if (grip) [tweaks.gripX, tweaks.gripY] = grip;
+      else {
+        delete tweaks.gripX;
+        delete tweaks.gripY;
+      }
+      saveStatus.value = {};
+      isSaved.value = false;
+    } catch (err) {
+      if (read === handRead) handError.value = makerText((err as Error).message || String(err));
+    } finally {
+      if (read === handRead) {
+        handBusy.value = false;
+        if (again) (again = false), build();
+      }
+    }
+  }
+
   async function build() {
     if (!canBuild.value) return;
-    if (building.value) return void (again = true);
+    if (building.value || handBusy.value) return void (again = true);
     building.value = true;
     notes.value = [];
     const sv = srcVer.value;
@@ -175,7 +223,8 @@ export function createMaker(initialMode: MakerMode = 'svg') {
       // same pictures as before → keep the slider settings and a hand-picked skin color
       const keep = !!current.value && current.value.fileVer === ver;
       const skin = mode.value === 'classic' && keep ? current.value!.skin : null;
-      const pack = (
+      const handSource = keep ? current.value!.handSource : undefined;
+      let pack = (
         mode.value === 'svg'
           ? await AvatarMaker.buildFromSvgLayers(
               svgLayers.value.map((l) => ({ ...l })),
@@ -187,9 +236,21 @@ export function createMaker(initialMode: MakerMode = 'svg') {
               onProgress: (m) => (status.value = { raw: m + '…' }),
             })
       ) as AvatarPack;
+      if (handSource !== undefined) pack = await AvatarMaker.withHand(pack, handSource);
+      if (ver !== fileVer) return; // a new source or saved avatar was opened while decoding
+      const nextTweaks = keep ? { ...tweaks } : defaultTweaks(pack.rig);
+      // Reassigning a layer changes the inferred grip. Preserve a manually adjusted pivot.
+      if (keep) {
+        const previous = current.value!.base.hand?.grip;
+        for (const [index, key] of ['gripX', 'gripY'].entries()) {
+          if (tweaks[key] != null && tweaks[key] !== previous?.[index]) continue;
+          if (pack.rig.hand?.grip) nextTweaks[key] = pack.rig.hand.grip[index];
+          else delete nextTweaks[key];
+        }
+      }
       adopt(
-        { id: current.value?.id || newId(), name: name.value.trim() || current.value?.name || '', base: structuredClone(pack.rig), pack, skin, fileVer: ver },
-        keep ? { ...tweaks } : defaultTweaks(pack.rig),
+        { id: current.value?.id || newId(), name: name.value.trim() || current.value?.name || '', base: structuredClone(pack.rig), pack, skin, handSource, fileVer: ver },
+        nextTweaks,
         keep ? eyeTint.value : null,
         keep ? faceTint.value : null,
       );
@@ -298,7 +359,7 @@ export function createMaker(initialMode: MakerMode = 'svg') {
     current.value ? TWEAKS.filter((tw) => (!tw.needs || tw.needs(current.value!.base)) && !(tw.key === 'eyeLight' && eyeTints.value.every((c) => c))) : [],
   );
   /** What the preview shows: the built pack with the slider values and color tints applied. */
-  const draft = computed<AvatarPack | null>(() => {
+  const live = computed<AvatarPack | null>(() => {
     const c = current.value;
     if (!c) return null;
     const rig = applyTweaks(c.base, tweaks);
@@ -318,6 +379,32 @@ export function createMaker(initialMode: MakerMode = 'svg') {
       };
     }
     return { ...c.pack, rig };
+  });
+  const placement = (h: AvatarPack['rig']['hand']) => JSON.stringify([
+    h?.scale ?? 1, h?.offset ?? [0, 0], h?.scale && h.scale !== 1 ? h.grip : undefined,
+  ]);
+  // Only the static renderer needs to bake changes between slider moves.
+  const flatPreview = ref(false);
+  const previewImage = shallowRef<string | null>(null);
+  watch([flatPreview, current, recoloredFace, () => placement(live.value?.rig.hand)], (_, __, onCleanup) => {
+    previewImage.value = null;
+    const pack = live.value;
+    if (!flatPreview.value || !pack || !current.value) return;
+    if (!recoloredFace.value && placement(pack.rig.hand) === placement(current.value.pack.rig.hand)) return;
+    let expired = false;
+    const timer = setTimeout(async () => {
+      try {
+        const image = await AvatarMaker.composeFlatLayer(pack.layers, pack.rig.hand);
+        if (!expired) previewImage.value = image;
+      } catch (err) { console.error(err); }
+    }, 60);
+    onCleanup(() => { expired = true; clearTimeout(timer); });
+  });
+  const draft = computed(() => {
+    const pack = live.value;
+    return pack && previewImage.value
+      ? { ...pack, layers: { ...pack.layers, flat: previewImage.value } }
+      : pack;
   });
   const layers = computed(() => LAYERS.filter((k) => draft.value?.layers[k]).map((k) => ({ key: k, src: draft.value!.layers[k]! })));
 
@@ -349,24 +436,39 @@ export function createMaker(initialMode: MakerMode = 'svg') {
       `<!-- ${t('maker.step4.embedHover')} -->\n` +
       `<a data-bot-zone>\n  <bot-avatar pack="${fileName.value}"></bot-avatar> ${current.value?.name || t('maker.step4.embedName')}\n</a>`,
   );
+  // Snapshot before any image decoding. The user can open another avatar mid-export.
   async function buildExportPack(): Promise<AvatarPack> {
-    if (faceTint.value) await updateRecoloredFace(++faceSeq);
-    const pack = draft.value!;
-    let layers = pack.layers;
-    if (recoloredFace.value && layers.face) {
-      try {
-        layers = { ...layers, flat: await composeFlatLayer(layers) };
-      } catch (err) {
-        console.error(err);
-      }
+    const c = current.value!;
+    const pack = { ...live.value!, name: c.name, created: c.pack.created };
+    const tint = faceTint.value;
+    const skin = origSkin.value;
+    if (tint && skin && c.pack.layers.face) {
+      const src = c.pack.layers.face;
+      const cache = faceCache?.src === src ? faceCache : await prepareFaceCache(src, skin);
+      pack.layers = { ...pack.layers, face: renderRecoloredFace(cache, tint) };
+      pack.meta = { ...pack.meta, skin: [...tint] as RGB };
     }
-    return { ...pack, layers, name: current.value!.name, created: current.value!.pack.created };
+    const moved = placement(pack.rig.hand) !== placement(c.pack.rig.hand);
+    if (tint || moved) {
+      pack.layers = { ...pack.layers, flat: await AvatarMaker.composeFlatLayer(pack.layers, pack.rig.hand) };
+    }
+    return pack;
   }
 
   async function download() {
     if (!draft.value) return;
-    const blob = new Blob([JSON.stringify(await buildExportPack())], { type: 'application/json' });
-    const a = Object.assign(document.createElement('a'), { href: URL.createObjectURL(blob), download: fileName.value });
+    const filename = fileName.value;
+    const c = current.value;
+    let pack: AvatarPack;
+    try {
+      pack = await buildExportPack();
+    } catch (err) {
+      if (current.value === c) saveStatus.value = { key: 'maker.step4.saveFailed', error: true };
+      console.error(err);
+      return;
+    }
+    const blob = new Blob([JSON.stringify(pack)], { type: 'application/json' });
+    const a = Object.assign(document.createElement('a'), { href: URL.createObjectURL(blob), download: filename });
     a.click();
     setTimeout(() => URL.revokeObjectURL(a.href), 1000);
   }
@@ -399,7 +501,7 @@ export function createMaker(initialMode: MakerMode = 'svg') {
     c.name = name.value.trim() || c.name || t('maker.preview.newName');
     name.value = c.name;
     try {
-      const packed = await buildExportPack();
+      const before = live.value;
       const sources =
         mode.value === 'svg'
           ? svgFile.value
@@ -408,30 +510,37 @@ export function createMaker(initialMode: MakerMode = 'svg') {
           : files.front && files.nofront
             ? { mode: 'classic' as const, front: files.front, nofront: files.nofront, ...(files.recolor ? { recolor: files.recolor } : {}) }
             : undefined;
-      await AvatarStore.put({
+      const record = {
         id: c.id,
         name: c.name,
         created: c.pack.created,
-        pack: packed,
         base: c.base,
         tweaks: { ...tweaks },
         eyeTint: eyeTint.value,
         faceTint: faceTint.value,
         ...(faceTint.value && c.pack.layers.face ? { baseFace: c.pack.layers.face, baseSkin: origSkin.value ?? undefined } : {}),
         skin: c.skin,
+        ...(c.handSource !== undefined ? { handSource: c.handSource } : {}),
         ...(sources ? { sources } : {}),
-      } as SavedAvatar);
-      saveStatus.value = { key: 'maker.step4.saved' };
-      isSaved.value = true;
+      };
+      const pack = await buildExportPack();
+      await AvatarStore.put({ ...record, pack } as SavedAvatar);
+      if (current.value === c && before === live.value && record.name === c.name) {
+        saveStatus.value = { key: 'maker.step4.saved' };
+        isSaved.value = true;
+      }
       refreshSaved();
     } catch (err) {
       console.error(err);
-      saveStatus.value = { key: 'maker.step4.saveFailed', error: true };
+      if (current.value === c) saveStatus.value = { key: 'maker.step4.saveFailed', error: true };
     }
   }
 
   // ---------- saved avatars ----------
   function openRecord(rec: SavedAvatar) {
+    svgRead++;
+    svgParsing.value = false;
+    fileVer++;
     files.front = files.nofront = files.recolor = null;
     svgFile.value = null;
     svgFileName.value = '';
@@ -443,10 +552,7 @@ export function createMaker(initialMode: MakerMode = 'svg') {
         mode.value = 'svg';
         hasSources = true;
         // Parse layers asynchronously without overwriting the loaded pack/tweaks
-        void setSvg(rec.sources.svg, rec.sources.roles, false).then(() => {
-          builtVer.value = srcVer.value;
-          status.value = {};
-        });
+        void setSvg(rec.sources.svg, rec.sources.roles, false, true);
       } else if (recMode === 'classic' && 'nofront' in rec.sources) {
         mode.value = 'classic';
         files.front = rec.sources.front ?? null;
@@ -455,7 +561,6 @@ export function createMaker(initialMode: MakerMode = 'svg') {
         hasSources = !!(files.front && files.nofront);
       }
     }
-    fileVer++;
     builtVer.value = ++srcVer.value; // the saved avatar was built from these
     const base = rec.base || structuredClone(rec.pack.rig);
     const basePack: AvatarPack = rec.baseFace
@@ -466,7 +571,7 @@ export function createMaker(initialMode: MakerMode = 'svg') {
         }
       : rec.pack;
     adopt(
-      { id: rec.id, name: rec.name, base, pack: basePack, skin: (rec.skin as RGB) || null, fileVer },
+      { id: rec.id, name: rec.name, base, pack: basePack, handSource: rec.handSource, skin: (rec.skin as RGB) || null, fileVer },
       { ...defaultTweaks(base), ...rec.tweaks },
       (rec.eyeTint as EyeTint) ?? null,
       (rec.faceTint as RGB) ?? null,
@@ -501,7 +606,7 @@ export function createMaker(initialMode: MakerMode = 'svg') {
   }
 
   return {
-    mode,
+    mode, setHand, handBusy, handError, flatPreview,
     files, svgFile, svgFileName, svgLayers, svgParsing, canBuild, stale, setFile, setSvg, setSvgRole, build, building, statusText, status, notesText,
     current, tweaks, visibleTweaks, eyeTint, canTint, eyeShown, eyeSplit, twoEyes, eyePicked, eyeCanReset, setEyeHex,
     faceTint, canFaceTint, faceShown, facePicked, setFaceHex, draft, layers,

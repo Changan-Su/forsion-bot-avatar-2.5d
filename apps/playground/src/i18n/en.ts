@@ -21,11 +21,12 @@ const en: Messages = {
     copy: 'Copy',
     copied: 'Copied',
     actions: 'Actions',
-    action: { blink: 'Blink', nod: 'Nod', shake: 'Shake', happy: 'Happy', angry: 'Angry' },
+    action: { fan: 'Fan', blink: 'Blink', nod: 'Nod', shake: 'Shake', happy: 'Happy', angry: 'Angry' },
     expression: { neutral: 'Neutral', happy: 'Happy', angry: 'Angry' },
   },
   home: {
     hero: {
+      handHint: 'Move your pointer, then click to wave the fan',
       title1: 'Bot avatars that',
       title2: 'look back at you',
       lead: 'Turn one flat, front-facing drawing into a 2.5D avatar that turns its head, blinks and makes faces. It is a web component, so it works in Vue, React or plain HTML',
@@ -138,7 +139,12 @@ const en: Messages = {
       changed: 'The pictures changed. Click Build avatar to rebuild',
       done: 'Done ({s} s)',
       failed: "Couldn't build it: {msg}",
-      noSources: 'This avatar has no source pictures, so only the sliders can change it',
+      noSources: 'No source pictures. You can still tune the avatar and change its prop.',
+    },
+    held: {
+      title: 'Handheld prop', fan: 'Add folding fan', upload: 'Import prop SVG', remove: 'Remove prop',
+      sample: 'Download fan template', busy: 'Reading prop…',
+      hint: 'On a square canvas, draw the item in prop and a small circle over the handle in hand. Add a palm layer behind the item if needed.',
     },
     step3: {
       title: 'Fine-tune',
@@ -197,7 +203,7 @@ const en: Messages = {
       rowSub: 'Hover this row and it looks at the pointer',
       layers: 'Split layers',
     },
-    layer: { back: 'Back hair', face: 'Face', hair: 'Bangs', eyes: 'Eyes' },
+    layer: { back: 'Back hair', face: 'Face', hair: 'Bangs', eyes: 'Eyes', palm: 'Palm', prop: 'Prop', hand: 'Hand' },
   },
   newMaker: {
     lead: 'Use AI in Google AI Studio or Google Flow (with Tools → SVG Editor) to split your bot avatar into native transparent RGBA layers, export one .svg, and drop it in',
@@ -217,9 +223,9 @@ const en: Messages = {
       loaded: '{n} transparent layers parsed · click to replace SVG',
       replace: 'Replace',
       layersTitle: 'Parsed layers (top to bottom)',
-      layersHint: 'Click any role pill to reassign and update the live preview',
+      layersHint: 'Place the hand in front of the prop. The palm behind it is optional. Click a label to reassign a layer.',
     },
-    role: { back: 'Back', face: 'Face', eyes: 'Eyes', hair: 'Front', ignore: 'Hide' },
+    role: { back: 'Back', face: 'Face', eyes: 'Eyes', hair: 'Front', palm: 'Palm', prop: 'Prop', hand: 'Hand', ignore: 'Hide' },
   },
   tweak: {
     depth: 'Depth',
@@ -230,6 +236,9 @@ const en: Messages = {
     eyeSize: 'Eye size',
     eyeLight: 'Eye brightness',
     eyes: 'Eye movement',
+    handScale: 'Hand and prop size', handX: 'Horizontal offset', handY: 'Vertical offset', follow: 'Follow head',
+    gripX: 'Horizontal grip position',
+    gripY: 'Vertical grip position',
     lockW: 'Side lock width',
     lockL: 'Side lock length',
     swing: 'Side lock swing',

@@ -10,6 +10,8 @@ export type AvatarLight = readonly [number, number, number];
 export type AvatarRig = Record<string, unknown> & {
   /** Schema 2 defaults to 0.45 turn shading. Older rigs default to 0. */
   schemaVersion?: number;
+  /** Grip and offset in texture units (+x right, +y down). Scale about the grip. Follow ranges from 0 to 1. */
+  hand?: { grip?: readonly number[]; offset?: readonly number[]; scale?: number; follow?: number };
   /** JSON arrays are inferred as number[]. Core checks for a nonzero triple at draw time. */
   light?: readonly number[];
   shade?: number;
@@ -23,7 +25,7 @@ export interface AvatarPack {
   created?: string;
   rig: AvatarRig;
   /** Image URLs (usually WebP data URLs). */
-  layers: { face: string; back?: string; hair?: string; eyes?: string; flat?: string };
+  layers: { face: string; back?: string; hair?: string; eyes?: string; palm?: string; prop?: string; hand?: string; flat?: string };
   meta?: {
     skin?: [number, number, number];
     dark?: [number, number, number];
@@ -39,14 +41,17 @@ export type AvatarTrack = 'hover' | 'page';
 export type AvatarExpression = 'neutral' | 'happy' | 'angry';
 
 /** Built-in actions for el.play() (more can be added to BotAvatar.clips). */
-export type AvatarAction = 'blink' | 'nod' | 'shake' | 'happy' | 'angry';
+export type AvatarAction = 'blink' | 'fan' | 'nod' | 'shake' | 'happy' | 'angry';
 
 /**
  * What a clip animates. Eyes (absolute): lid 1 open → 0 closed, bend 0 → 1 (closed line → ^),
  * cut 0 → 1 (angry slant). Head (added to the pointer-following pose): yaw / pitch / roll in
  * degrees, x / y offset (1 = the avatar's width, +y up), sy squash (−0.05 = 5% lower).
+ * handX / handY translate the grip (texture widths, +y up). handRoll turns the entire
+ * grip, propRoll and propPitch turn only the held item (degrees).
  */
-export type AvatarChannel = 'lid' | 'bend' | 'cut' | 'yaw' | 'pitch' | 'roll' | 'x' | 'y' | 'sy';
+export type AvatarChannel = 'lid' | 'bend' | 'cut' | 'yaw' | 'pitch' | 'roll' | 'x' | 'y' | 'sy'
+  | 'handX' | 'handY' | 'handRoll' | 'propRoll' | 'propPitch';
 
 /** Easing of the segment that ends at a key: a name or cubic-bezier [x1, y1, x2, y2]. */
 export type AvatarEase = 'linear' | 'in' | 'out' | 'inOut' | 'outBack' | [number, number, number, number];
@@ -87,6 +92,9 @@ export interface BotAvatarElement extends HTMLElement {
   eyes: string | null;
   hair: string | null;
   back: string | null;
+  palm: string | null;
+  prop: string | null;
+  hand: string | null;
   fallback: string | null;
   /** Held expression; switching goes through a blink. null = 'neutral'. */
   expression: AvatarExpression | (string & {}) | null;

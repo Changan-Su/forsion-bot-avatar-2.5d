@@ -51,7 +51,7 @@ export interface LayersOptions {
   onProgress?: (message: string) => void;
 }
 
-export type SvgLayerRole = 'back' | 'face' | 'eyes' | 'hair' | 'ignore';
+export type SvgLayerRole = 'back' | 'face' | 'eyes' | 'hair' | 'palm' | 'prop' | 'hand' | 'ignore';
 
 export interface SvgLayer {
   id: string;
@@ -79,6 +79,10 @@ export interface SvgBuildOptions {
 }
 
 export interface AvatarMakerApi {
+  /** Attach or replace palm/prop/hand from a layered SVG, or remove them with null. Does not mutate the head pack. */
+  withHand(pack: AvatarPack, svg: Blob | string | null): Promise<AvatarPack>;
+  /** Rebuild the fallback in the renderer's stacking order. */
+  composeFlatLayer(layers: AvatarPack['layers'], hand?: AvatarPack['rig']['hand']): Promise<string>;
   /**
    * Turn picture ① (front view) and picture ② (the same without the front hair) into a pack.
    * Throws a readable error when a picture can't be used. `pack.meta.notes` lists things
@@ -92,7 +96,7 @@ export interface AvatarMakerApi {
   buildLayers(src: LayersSource, options?: LayersOptions): Promise<AvatarPack & { debug?: Record<string, string> }>;
   /**
    * Parse a Nano Banana 3 layered SVG (embedded transparent PNGs or vector `<g>` layers) in
-   * bottom-to-top Z-order with automatic role classification (`back` / `face` / `eyes` / `hair`).
+   * bottom-to-top Z-order with automatic role classification (`back` / `face` / `eyes` / `hair` / `palm` / `prop` / `hand`).
    */
   parseSvgLayers(svg: Blob | string): Promise<ParsedSvg>;
   /**
@@ -126,6 +130,8 @@ export interface SavedAvatar {
   name: string;
   created: string;
   pack: AvatarPack;
+  /** Optional separate foreground SVG. null suppresses any hand in the original source. */
+  handSource?: Blob | null;
   /** The source pictures, kept so the avatar can be rebuilt with other settings. */
   sources?:
     | { mode?: 'classic'; front: Blob; nofront: Blob; recolor?: Blob }

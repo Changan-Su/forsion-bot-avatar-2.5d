@@ -109,6 +109,33 @@ https://bot-avatar.com/#/import?pack=<头像包的地址，百分号编码>
 - 同一个社区头像再导入一次时会提示已经导入过，可以覆盖原来的，也可以另存一份。
 - 社区的地址默认指向 `https://gallery.bot-avatar.com`，构建时可通过 `VITE_GALLERY_ORIGIN` 覆盖：`VITE_GALLERY_ORIGIN=https://gallery.bot-avatar.com pnpm build`。开发服务器（`pnpm dev`）还接受本地运行的社区（`wrangler dev`）：`http://localhost:8787` 或 `http://127.0.0.1:8787`。
 
+## 手和道具
+
+已有头像可以直接导入 JSON，或在「经典两图」生成后进入「微调 → 手持道具」。点「装上折扇」试用，点「摇扇」看动作。也可以下载折扇模板，用自己的道具替换，再点「导入道具 SVG」。点「移除道具」可恢复纯头像。保存或下载后，成品包包含手部贴图和静态预览。
+
+折扇模板只用两层。`prop` 里是扇子和流苏，`hand` 里是一颗盖住扇柄的小圆球。换道具时，让小圆球和新握柄重叠。
+
+独立道具使用成品头像的方形贴图坐标。制作器只读取透明的 `palm`、`prop`、`hand` 组，保留头部贴图和原有参数。调整手和道具的大小、偏移、跟随转头的幅度时，观察正面和左右侧面，给动作留出边缘空间。每次导入会替换整套手部图层并重新计算握点。
+
+```js
+const equipped = await AvatarMaker.withHand(pack, svgFile)
+const headOnly = await AvatarMaker.withHand(equipped, null)
+```
+
+也可以把手和头像放在同一张分层 SVG 中。按从后到前的顺序命名透明组。用 `palm` 画手掌，`prop` 画含完整握柄的道具，`hand` 画遮住握柄的小圆球或手指。三层都在前发之上，每层都可省略。沿用头部的画布尺寸，补全被遮住的脸和头发。普通两张图的制作方式不会自动拆出手。
+
+导入整张头像 SVG 后可点击图层标签改归属。制作页取 `hand`（缺失时取 `palm`）与道具重叠区域的中心作为握点。没有重叠时，依次取 `hand`、`palm` 或 `prop` 的中心。点「摇扇」观察握柄是否滑动，用握点滑块修正。
+
+每个头像包支持一个握点。`rig.hand.scale` 围绕握点缩放整组，默认 1。`rig.hand.offset` 是整组相对原位的平移量，默认 `[0, 0]`，向右、向下为正，单位为贴图边长。`rig.hand.grip` 是贴图上从左上角量起的 `[x, y]` 比例，缺省为 `[0.5, 0.8]`。`rig.hand.follow` 控制手随转头平移的幅度，范围 0 到 1，默认 0.25。手和道具一起响应 `handX`、`handY`（贴图宽度为 1，向上为正）和 `handRoll`（逆时针为正）。`propRoll` 只转道具，`propPitch` 让道具绕握点前后倾斜，最大 85°。角度单位均为度。系统开启减少动态效果后，这些动作会停用。
+
+```js
+await avatar.play('fan')
+await avatar.play({ tracks: {
+  handY: [[0, 0], [0.4, 0.05], [1, 0]],
+  propRoll: [[0, 0], [0.5, -12], [1, 0]]
+} })
+```
+
 ## 头像包格式
 
 ```json
@@ -123,7 +150,7 @@ https://bot-avatar.com/#/import?pack=<头像包的地址，百分号编码>
 }
 ```
 
-- `layers` 都是 WebP data URL：后发、脸、前发、眼睛、原图。只有 `face` 是必需的。
+- `layers` 使用图片 data URL。只有 `face` 必需。可选层包括 `back`、`hair`、`eyes`、`palm`、`prop`、`hand` 和静态合成图 `flat`。
 - `rig` 是自动拟合出来的参数，含义见[调参手册](rig.md)。
 - `meta` 记录识别到的肤色、头发暗部色、对齐结果、眼睛的大小和颜色（`eyes`；异色瞳时 `color`、`L`、`light` 是一对 `[左眼, 右眼]`），以及给用户的提示。
 

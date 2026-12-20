@@ -17,7 +17,7 @@ Every attribute is also a property on the element (`el.pack = 'x.json'`, `el.pos
 | `shade` | Strength of the shading as the head turns. Pass a finite number to the components. `0` disables the effect. |
 | `expression` | The held expression: `neutral` (default), `happy` or `angry`. See [Expressions and actions](expressions.md). |
 | `blink` | `off` disables idle blinking. |
-| `src` `hair` `back` `eyes` `fallback` | Layer images, for use without a pack. See below. |
+| `src` `hair` `back` `eyes` `palm` `prop` `hand` `fallback` | Layer images, for use without a pack. See below. |
 
 Vue watches the pack deeply. In React, pass a new pack object to update the avatar. Both preserve its current heading. When the component unmounts, its GPU memory is released.
 
@@ -48,6 +48,7 @@ Instead of a pack you can give the layers directly. They are listed back to fron
 | `src` | The head layer (or the whole drawing when there is no `back`). A square, power-of-two image works best. |
 | `hair` | Optional. The front hair (bangs and locks in front of the face), drawn slightly in front of the head. |
 | `eyes` | Optional. The eyes as their own layer. In sprite mode this is the eyes alone as RGBA; in mask mode (only the legacy `rin-side`) R is eye coverage, G where the eyes may show, B the area to paint out. |
+| `palm` `prop` `hand` | Optional. The palm sits behind the item. A small circle or fingers cover the handle in front. See [Hands and props](maker.md#hands-and-props). |
 | `fallback` | Optional. A flat image shown when WebGL is unavailable. Defaults to the pack's flat drawing, else `src`. |
 
 Images must be same-origin or CORS-enabled. Data URLs always work.

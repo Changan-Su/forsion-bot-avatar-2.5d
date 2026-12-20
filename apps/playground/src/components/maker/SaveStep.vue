@@ -12,10 +12,10 @@ const m = useMaker();
   <MakerStep id="saveCard" :n="4" :title="t('maker.step4.title')">
     <div class="actions">
       <input id="name" v-model="m.name.value" type="text" :placeholder="t('maker.step4.name')" maxlength="40" />
-      <UiButton id="save" variant="primary" icon="check" @click="m.save">{{ t('maker.step4.save') }}</UiButton>
-      <UiButton id="download" icon="download" @click="m.download">{{ t('maker.step4.download') }}</UiButton>
+      <UiButton id="save" :disabled="m.handBusy.value" variant="primary" icon="check" @click="m.save">{{ t('maker.step4.save') }}</UiButton>
+      <UiButton id="download" :disabled="m.handBusy.value" icon="download" @click="m.download">{{ t('maker.step4.download') }}</UiButton>
       <UiButton
-        id="publish" variant="ghost" icon="external" :title="t('gallery.publishHint', { host: galleryHost() })"
+        id="publish" :disabled="m.handBusy.value" variant="ghost" icon="external" :title="t('gallery.publishHint', { host: galleryHost() })"
         @click="m.publish()"
       >{{ t('gallery.publish') }}</UiButton>
     </div>
