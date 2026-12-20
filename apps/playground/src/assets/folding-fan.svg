@@ -1,0 +1,45 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1024 1024">
+  <title>Folding fan</title>
+  <!-- Draw on the final avatar texture, with the grip near (143, 905). -->
+  <g id="palm" transform="translate(-12 165) scale(.84)">
+    <!-- Sleeve and palm behind the handle -->
+    <path fill="#30384e" d="M80 952Q92 902 133 886L175 887L213 950Q154 974 80 952Z"/>
+    <path fill="#f7f3eb" d="M84 951Q96 915 124 898L163 891L201 954Q151 972 84 951Z"/>
+    <path fill="#d4d9e5" d="M99 955Q102 934 143 914L165 944Q151 961 99 955Z"/>
+    <path fill="#586883" d="M114 939Q123 910 149 899L187 911L198 955L153 960Z"/>
+    <path fill="none" stroke="#d6b479" stroke-width="6" d="M110 943Q119 914 143 902M148 961Q165 936 183 924"/>
+    <path fill="#e8b99f" d="M136 910Q140 879 151 861Q166 837 199 842Q214 828 227 840Q242 857 218 881Q212 915 175 929Z"/>
+    <path fill="#fce7d6" d="M135 902Q142 856 175 846L200 848Q217 830 227 844Q235 855 212 877L199 902L164 922Z"/>
+  </g>
+  <g id="prop" transform="translate(-12 165) scale(.84)">
+    <!-- Cord and silk tassel -->
+    <path fill="none" stroke="#b48e57" stroke-width="6" d="M185 883Q220 902 228 931"/>
+    <path fill="#364259" d="M229 934Q248 939 263 976Q245 989 218 987Q217 947 229 934Z"/>
+    <path fill="#7188a3" d="M229 940Q241 957 246 984L232 987Z"/>
+    <circle cx="228" cy="931" r="10" fill="#d7b47b"/>
+    <!-- Ivory paper leaf and alternating folded panels -->
+    <path fill="#2c3040" d="M184 888L57 670A247 247 0 0 1 431 884Z"/>
+    <path fill="#fff6e4" d="M184 880L71 672A237 237 0 0 1 421 870Z"/>
+    <path fill="#e4d6c9" d="M184 880L71 672L99 658ZM184 880L148 646L183 642ZM184 880L230 647L268 657ZM184 880L305 677L338 699ZM184 880L367 729L390 762ZM184 880L407 800L417 837Z"/>
+    <path fill="none" stroke="#c99f60" stroke-width="4" d="M79 685A222 222 0 0 1 406 870"/>
+    <path fill="none" stroke="#c69e65" stroke-width="2.5" d="M184 880L98 659M184 880L183 644M184 880L268 658M184 880L338 700M184 880L391 764"/>
+    <!-- A red-crowned crane in flight, facing left -->
+    <circle cx="161" cy="709" r="25" fill="#deae68"/>
+    <path fill="#343847" d="M127 745L162 736Q176 731 182 749C190 770 207 765 222 763C237 756 235 728 254 715Q281 699 302 684Q299 701 279 716L308 702Q301 721 280 730L306 724Q299 740 273 745L296 745Q285 760 267 759L281 765Q276 772 257 772L290 793L257 783L266 792Q239 788 226 780Q193 780 178 759Q174 745 164 744Z"/>
+    <path fill="#68758b" d="M218 771Q241 769 246 741Q250 728 269 720Q251 738 249 755Q245 770 218 771Z"/>
+    <path fill="#b94738" d="M155 738Q171 725 180 743L169 739Z"/>
+    <!-- Open ribs and dark guards -->
+    <path fill="#fff2dc" stroke="#313442" stroke-width="7" d="M184 880L136 795A98 98 0 0 1 282 878Z"/>
+    <path fill="none" stroke="#393848" stroke-linejoin="round" stroke-width="7" d="M152 786L184 880L170 782M188 781L184 880L208 785M225 791L184 880L241 800M256 813L184 880L267 826M276 843L184 880L280 859"/>
+    <path fill="#2b2d3a" stroke="#282b37" stroke-linejoin="round" stroke-width="5" d="M57 670L68 664L187 870L431 869L431 884L189 891L171 912L158 899L176 878Z"/>
+    <path fill="none" stroke="#d2ad70" stroke-width="3" d="M63 671L182 877L424 876"/>
+    <circle cx="184" cy="881" r="11" fill="#c1995f"/>
+    <circle cx="184" cy="881" r="5" fill="#ffedbb"/>
+  </g>
+  <g id="hand" transform="translate(-12 165) scale(.84)">
+    <!-- Three curled fingers in front of the handle -->
+    <path fill="#daaa94" d="M124 897Q119 874 136 853Q145 834 170 837Q195 839 203 851Q211 861 200 872Q204 885 191 894Q189 909 167 914Q137 918 124 897Z"/>
+    <path fill="#fbe6d6" d="M125 893Q126 877 136 858Q148 832 182 845Q209 856 197 868Q180 859 161 865Q191 863 196 879Q197 888 186 890Q173 880 154 883Q175 884 182 897Q183 913 154 909Q134 907 125 893Z"/>
+    <path fill="#fff1e4" d="M135 863Q148 833 182 845Q200 851 200 861Q175 841 135 863Z"/>
+  </g>
+</svg>

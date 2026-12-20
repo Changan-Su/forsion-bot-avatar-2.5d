@@ -98,26 +98,3 @@ export function renderRecoloredFace(cache: FaceCache, target: RGB): string {
   const webp = c.toDataURL('image/webp', 0.92);
   return webp.startsWith('data:image/webp') ? webp : c.toDataURL('image/png');
 }
-
-/** Re-composite the flat fallback image from the current layers (used when saving / downloading). */
-export async function composeFlatLayer(layers: {
-  back?: string;
-  face: string;
-  eyes?: string;
-  hair?: string;
-  palm?: string;
-  prop?: string;
-  hand?: string;
-}): Promise<string> {
-  const srcs = [layers.back, layers.face, layers.eyes, layers.hair, layers.palm, layers.prop, layers.hand].filter((s): s is string => !!s);
-  const imgs = await Promise.all(srcs.map(loadImg));
-  const width = imgs[0].naturalWidth || 512;
-  const height = imgs[0].naturalHeight || 512;
-  const c = document.createElement('canvas');
-  c.width = width;
-  c.height = height;
-  const ctx = c.getContext('2d')!;
-  for (const im of imgs) ctx.drawImage(im, 0, 0, width, height);
-  const webp = c.toDataURL('image/webp', 0.9);
-  return webp.startsWith('data:image/webp') ? webp : c.toDataURL('image/png');
-}

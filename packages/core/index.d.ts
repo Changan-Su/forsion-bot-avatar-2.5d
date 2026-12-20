@@ -10,8 +10,8 @@ export type AvatarLight = readonly [number, number, number];
 export type AvatarRig = Record<string, unknown> & {
   /** Schema 2 defaults to 0.45 turn shading. Older rigs default to 0. */
   schemaVersion?: number;
-  /** Grip in normalized texture coordinates (x right, y down). Follow ranges from 0 to 1. */
-  hand?: { grip?: readonly number[]; follow?: number };
+  /** Grip and offset in texture units (+x right, +y down). Scale about the grip. Follow ranges from 0 to 1. */
+  hand?: { grip?: readonly number[]; offset?: readonly number[]; scale?: number; follow?: number };
   /** JSON arrays are inferred as number[]. Core checks for a nonzero triple at draw time. */
   light?: readonly number[];
   shade?: number;

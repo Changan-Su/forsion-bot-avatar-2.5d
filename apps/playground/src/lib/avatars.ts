@@ -1,7 +1,7 @@
 // The avatars the site can show: the built-in Rin, the example pack and the ones saved in
 // this browser (IndexedDB, made with the Maker).
 import { computed } from 'vue';
-import type { AvatarAction, AvatarExpression } from '@bot-avatar/core';
+import type { AvatarExpression } from '@bot-avatar/core';
 import { rinProps } from './rin';
 import { saved } from './saved';
 import { t } from '../i18n';
@@ -23,6 +23,4 @@ export const demoAvatars = computed<DemoAvatar[]>(() => [
   ...saved.value.map((r) => ({ id: r.id, name: r.name, bind: { pack: r.pack } })),
 ]);
 
-export const ACTIONS: AvatarAction[] = ['blink', 'nod', 'shake', 'happy', 'angry'];
-export const actionItems = computed(() => ACTIONS.map((value) => ({ value, label: t(`common.action.${value}`) })));
 export const EXPRESSIONS: AvatarExpression[] = ['neutral', 'happy', 'angry'];

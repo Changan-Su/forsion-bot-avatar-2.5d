@@ -7,7 +7,8 @@ import {
   ActionBar, AvatarStage, CodeBlock, RangeField, SectionHeading, SegmentedControl, UiCard, UiSwitch,
 } from '@bot-avatar/ui';
 import AvatarPicker from './AvatarPicker.vue';
-import { actionItems, demoAvatars, EXPRESSIONS } from '../../lib/avatars';
+import { actionsFor } from '../../lib/actions';
+import { demoAvatars, EXPRESSIONS } from '../../lib/avatars';
 import { savedReady } from '../../lib/saved';
 import { avatarSnippet, type Framework } from '../../lib/snippet';
 import { t } from '../../i18n';
@@ -56,7 +57,7 @@ const code = computed(() => avatarSnippet(fw.value, { track: track.value, expres
               :blink="blink ? undefined : 'off'" :style="{ width: size + 'px' }"
             />
             <template #footer>
-              <ActionBar :target="el" :actions="actionItems" :label="t('common.actions')" center />
+              <ActionBar :target="el" :actions="actionsFor(avatar.bind.pack)" :label="t('common.actions')" center />
               <p v-if="track === 'hover'" class="hint">{{ t('home.play.hoverHint') }}</p>
             </template>
           </AvatarStage>

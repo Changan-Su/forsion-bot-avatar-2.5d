@@ -4,7 +4,7 @@ import { useRoute } from 'vue-router';
 import type { AvatarPack } from '@bot-avatar/core';
 import { BotAvatar } from '@bot-avatar/vue';
 import { ActionBar, AvatarStage, SectionHeading, UiButton, UiCard } from '@bot-avatar/ui';
-import { actionItems } from '../lib/avatars';
+import { actionsFor } from '../lib/actions';
 import {
   GALLERY_ORIGINS, checkPackUrl, fetchPack, findImported, galleryHost, galleryPage, saveImported,
   type GallerySource, type SavedRecord,
@@ -92,7 +92,7 @@ async function save(replace: boolean) {
         <div v-else-if="state.kind === 'loading'" class="spinner" aria-hidden="true" />
         <div v-else class="none" aria-hidden="true">?</div>
         <template v-if="pack" #footer>
-          <ActionBar :target="big" :actions="actionItems" :label="t('common.actions')" center />
+          <ActionBar :target="big" :actions="actionsFor(pack)" :label="t('common.actions')" center />
         </template>
       </AvatarStage>
 

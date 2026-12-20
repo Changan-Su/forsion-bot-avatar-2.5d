@@ -1352,6 +1352,64 @@
     return { width: Math.round(vw), height: Math.round(vh), layers: parsed };
   }
 
+  function drawLayers(images, width, height) {
+    const c = canvas(width, height);
+    const ctx = c.getContext('2d');
+    ctx.imageSmoothingQuality = 'high';
+    for (const image of images) ctx.drawImage(image, 0, 0, width, height);
+    return c;
+  }
+
+  async function composeFlatLayer(layers, hand = {}) {
+    const load = keys => Promise.all(keys.map(k => layers[k]).filter(Boolean).map(loadImageEl));
+    const [head, held] = await Promise.all([load(['back', 'face', 'eyes', 'hair']), load(HELD)]);
+    const { naturalWidth: w, naturalHeight: h } = head[0];
+    const c = drawLayers(head, w, h);
+    if (held.length) {
+      // Match the WebGL rest pose, including scaling about a manual pivot.
+      const bound = (v, lo, hi, fallback) => Number.isFinite(v) ? Math.min(hi, Math.max(lo, v)) : fallback;
+      const s = bound(hand.scale, 0.1, 2, 1);
+      const dx = bound(hand.offset?.[0], -1, 1, 0) + (1 - s) * bound(hand.grip?.[0], 0, 1, 0.5);
+      const dy = bound(hand.offset?.[1], -1, 1, 0) + (1 - s) * bound(hand.grip?.[1], 0, 1, 0.8);
+      const ctx = c.getContext('2d');
+      ctx.setTransform(s, 0, 0, s, dx * w, dy * h);
+      for (const img of held) ctx.drawImage(img, 0, 0, w, h);
+    }
+    const webp = c.toDataURL('image/webp', 0.9);
+    return webp.startsWith('data:image/webp') ? webp : c.toDataURL('image/png');
+  }
+
+  // The prop SVG uses the *finished* texture frame. Never fit or crop the head again:
+  // this also works on a saved pack without either original picture.
+  async function withHand(pack, svg) {
+    const layers = { ...pack.layers };
+    const rig = { ...pack.rig };
+    for (const key of HELD) delete layers[key];
+    delete rig.hand;
+    if (svg !== null) {
+      const parsed = await parseSvgLayers(svg);
+      const held = {};
+      for (const key of HELD) {
+        const items = parsed.layers.filter(l => l.role === key);
+        if (!items.length) continue;
+        const images = await Promise.all(items.map(l => loadImageEl(l.src)));
+        const c = drawLayers(images, OUT, OUT);
+        const pixels = c.getContext('2d').getImageData(0, 0, OUT, OUT).data;
+        // Prefer a solid grip, but keep translucent-only props such as glass.
+        let a = mapMask(OUT * OUT, i => pixels[4 * i + 3] >= 128);
+        if (!a.some(Boolean)) a = mapMask(OUT * OUT, i => pixels[4 * i + 3] > 0);
+        if (!a.some(Boolean)) continue;
+        held[key] = { a, w: OUT, h: OUT };
+        layers[key] = c.toDataURL('image/png');
+      }
+      if (!Object.keys(held).length) throw new Error('道具 SVG 需要可见的 palm、prop 或 hand 图层');
+      const uv = p => p / OUT;
+      rig.hand = { grip: gripOf(held, uv, uv) };
+    }
+    layers.flat = await composeFlatLayer(layers, rig.hand);
+    return { ...pack, rig, layers };
+  }
+
   // Build a <bot-avatar> pack directly from native RGBA transparent layers (zero green-screen
   // keying, zero alignment search). Layers in each bucket are composited in their exact Z-order.
   async function buildFromSvgLayers(items, opts = {}) {
@@ -1371,11 +1429,8 @@
     const composeBucket = (list) => {
       const p = blank(w, h);
       if (!list.length) return p;
-      const c = canvas(w, h);
-      const ctx = c.getContext('2d');
-      ctx.imageSmoothingQuality = 'high';
-      for (const it of list) ctx.drawImage(it.img, 0, 0, w, h);
-      const d = ctx.getImageData(0, 0, w, h).data;
+      const c = drawLayers(list.map(it => it.img), w, h);
+      const d = c.getContext('2d').getImageData(0, 0, w, h).data;
       for (let i = 0; i < n; i++) {
         p.r[i] = d[i * 4];
         p.g[i] = d[i * 4 + 1];
@@ -1448,5 +1503,7 @@
 
   window.AvatarMaker.buildLayers = buildLayers;
   window.AvatarMaker.parseSvgLayers = parseSvgLayers;
+  window.AvatarMaker.withHand = withHand;
+  window.AvatarMaker.composeFlatLayer = composeFlatLayer;
   window.AvatarMaker.buildFromSvgLayers = buildFromSvgLayers;
 })();

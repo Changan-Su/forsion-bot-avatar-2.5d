@@ -6,7 +6,7 @@ export type Rig = any;
 export type Tweaks = Record<string, number>;
 
 export interface Tweak {
-  key: 'depth' | 'layers' | 'turn' | 'zoom' | 'faceWidth' | 'eyeSize' | 'eyeLight' | 'eyes' | 'lockW' | 'lockL' | 'swing' | 'gripX' | 'gripY';
+  key: 'depth' | 'layers' | 'turn' | 'zoom' | 'faceWidth' | 'eyeSize' | 'eyeLight' | 'eyes' | 'lockW' | 'lockL' | 'swing' | 'gripX' | 'gripY' | 'handX' | 'handY' | 'handScale' | 'follow';
   min: number;
   max: number;
   step: number;
@@ -68,6 +68,17 @@ export const TWEAKS: Tweak[] = [
       r.eyes.x = b.eyes.x.map((x: number) => x * v);
       r.eyes.y = b.eyes.y.map((y: number) => y * v);
     } },
+  { key: 'handScale', min: 0.3, max: 1.6, step: 0.01, def: (b) => b.hand?.scale ?? 1, fmt: pct,
+    needs: (b) => !!b.hand, apply: (r, v) => { if (v !== 1) r.hand.scale = v; else delete r.hand.scale; } },
+  { key: 'handX', min: -0.75, max: 0.75, step: 0.005, def: (b) => b.hand?.offset?.[0] ?? 0, fmt: pct,
+    needs: (b) => !!b.hand, apply: (r, v) => { r.hand.offset = [v, r.hand.offset?.[1] ?? 0]; } },
+  { key: 'handY', min: -0.75, max: 0.75, step: 0.005, def: (b) => b.hand?.offset?.[1] ?? 0, fmt: pct,
+    needs: (b) => !!b.hand, apply: (r, v) => {
+      if (v || r.hand.offset[0]) r.hand.offset[1] = v;
+      else delete r.hand.offset;
+    } },
+  { key: 'follow', min: 0, max: 1, step: 0.05, def: (b) => b.hand?.follow ?? 0.25, fmt: pct,
+    needs: (b) => !!b.hand, apply: (r, v) => { if (v !== 0.25) r.hand.follow = v; else delete r.hand.follow; } },
   { key: 'gripX', min: 0, max: 1, step: 0.005, def: (b) => b.hand?.grip?.[0] ?? 0.5, fmt: pct,
     needs: (b) => Array.isArray(b.hand?.grip),
     apply: (r, v) => (r.hand.grip[0] = v) },

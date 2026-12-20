@@ -26,6 +26,7 @@ const en: Messages = {
   },
   home: {
     hero: {
+      handHint: 'Move your pointer, then click to wave the fan',
       title1: 'Bot avatars that',
       title2: 'look back at you',
       lead: 'Turn one flat, front-facing drawing into a 2.5D avatar that turns its head, blinks and makes faces. It is a web component, so it works in Vue, React or plain HTML',
@@ -138,7 +139,12 @@ const en: Messages = {
       changed: 'The pictures changed. Click Build avatar to rebuild',
       done: 'Done ({s} s)',
       failed: "Couldn't build it: {msg}",
-      noSources: 'This avatar has no source pictures, so only the sliders can change it',
+      noSources: 'No source pictures. You can still tune the avatar and change its prop.',
+    },
+    held: {
+      title: 'Handheld prop', fan: 'Add folding fan', upload: 'Import prop SVG', remove: 'Remove prop',
+      sample: 'Download fan template', busy: 'Reading prop…',
+      hint: 'On a square canvas, position the palm, prop and fingers in groups named palm, prop and hand before importing.',
     },
     step3: {
       title: 'Fine-tune',
@@ -230,6 +236,7 @@ const en: Messages = {
     eyeSize: 'Eye size',
     eyeLight: 'Eye brightness',
     eyes: 'Eye movement',
+    handScale: 'Hand and prop size', handX: 'Horizontal offset', handY: 'Vertical offset', follow: 'Follow head',
     gripX: 'Horizontal grip position',
     gripY: 'Vertical grip position',
     lockW: 'Side lock width',

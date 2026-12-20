@@ -30,6 +30,7 @@ const zh = {
       lead: '只要一张正面的平涂角色图，就能做出会转头、会眨眼、有表情的 2.5D 头像。它是一个 Web Component，在 Vue、React 和纯 HTML 里都能用',
       start: '快速上手',
       make: '做一个头像',
+      handHint: '移动鼠标试试，点她一下会摇扇',
       hint: '移动鼠标试试，点她一下会有动作',
     },
     play: {
@@ -137,7 +138,12 @@ const zh = {
       changed: '图片换了，点「生成头像」重新生成',
       done: '完成（{s} 秒）',
       failed: '没做成：{msg}',
-      noSources: '这个头像没有原图，只能微调参数',
+      noSources: '这个头像没有原图，仍可微调参数或更换手持道具',
+    },
+    held: {
+      title: '手持道具', fan: '装上折扇', upload: '导入道具 SVG', remove: '移除道具',
+      sample: '下载折扇模板', busy: '正在读取道具…',
+      hint: '在方形画布上用 palm、prop、hand 分别画手掌、道具和手指。放到想要的位置后导入。',
     },
     step3: {
       title: '微调',
@@ -229,6 +235,7 @@ const zh = {
     eyeSize: '眼睛大小',
     eyeLight: '眼睛亮度',
     eyes: '眼睛移动',
+    handScale: '手和道具大小', handX: '手部水平偏移', handY: '手部垂直偏移', follow: '跟随转头',
     gripX: '握点横向位置',
     gripY: '握点纵向位置',
     lockW: '龙须粗细',

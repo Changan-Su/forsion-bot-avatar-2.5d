@@ -622,6 +622,7 @@
     uniform mat3 uRot;
     uniform vec3 uPivot;
     uniform vec4 uGrip; // pivot at rest and after translation, in model coordinates
+    uniform float uHandScale;
     uniform vec4 uHeld; // roll cos/sin, pitch cos/sin (all zero for the head)
     uniform vec4 uSX;     // outline stretch, see outlineStretch()
     uniform vec4 uSY;
@@ -676,7 +677,7 @@
       // A held object turns on its own plane. Project around the grip so pitching
       // the far edge never pulls the handle out from between the palm and fingers.
       if (uHeld.z > 0.0) {
-        vec2 d = vec2(aUV.x - 0.5, 0.5 - aUV.y) - uGrip.xy;
+        vec2 d = (vec2(aUV.x - 0.5, 0.5 - aUV.y) - uGrip.xy) * uHandScale;
         float w = 1.0 - d.y * uHeld.w / uCam;
         vec2 offset = mat2(uHeld.x, uHeld.y, -uHeld.y, uHeld.x) * vec2(d.x, d.y * uHeld.z);
         gl_Position = vec4((uGrip.zw * w + offset) * uScale, 0.0, w);
@@ -987,6 +988,7 @@
         uRot: U('uRot'),
         uPivot: U('uPivot'),
         uGrip: U('uGrip'),
+        uHandScale: U('uHandScale'),
         uHeld: U('uHeld'),
         uSX: U('uSX'),
         uSY: U('uSY'),
@@ -1485,8 +1487,12 @@
         const gx = (Number.isFinite(grip?.[0]) ? clamp(grip[0], [0, 1]) : 0.5) - 0.5;
         const gy = 0.5 - (Number.isFinite(grip?.[1]) ? clamp(grip[1], [0, 1]) : 0.8);
         const follow = Number.isFinite(rig.hand?.follow) ? clamp(rig.hand.follow, [0, 1]) : 0.25;
-        const dx = fx.x + fx.handX + follow * rig.head.depth * rot[2];
-        const dy = fx.y + fx.handY + follow * rig.head.depth * rot[5];
+        const offset = rig.hand?.offset;
+        const ox = Number.isFinite(offset?.[0]) ? clamp(offset[0], [-1, 1]) : 0;
+        const oy = Number.isFinite(offset?.[1]) ? clamp(offset[1], [-1, 1]) : 0;
+        gl.uniform1f(loc.uHandScale, Number.isFinite(rig.hand?.scale) ? clamp(rig.hand.scale, [0.1, 2]) : 1);
+        const dx = fx.x + fx.handX + ox + follow * rig.head.depth * rot[2];
+        const dy = fx.y + fx.handY - oy + follow * rig.head.depth * rot[5];
         gl.uniform4f(loc.uGrip, gx, gy, gx + dx, gy + dy);
         for (const key of HELD) {
           if (!av.held[key]) continue;
@@ -1641,9 +1647,10 @@
     },
     fan: {
       tracks: {
-        handY: [[0, 0], [0.34, 0.036, 'out'], [0.9, 0.028], [1.42, 0.034], [1.94, 0]],
+        handX: [[0, 0], [0.36, 0.045, 'out'], [1.46, 0.042], [1.94, 0]],
+        handY: [[0, 0], [0.34, 0.079, 'out'], [0.9, 0.057], [1.42, 0.069], [1.94, 0]],
         handRoll: [[0, 0], [0.34, -7], [0.65, 3], [0.98, -6], [1.28, 3], [1.58, -4], [1.94, 0]],
-        propPitch: [[0, 0], [0.34, -14], [0.63, 39], [0.96, -14], [1.25, 36], [1.56, -10], [1.94, 0]],
+        propPitch: [[0, 0], [0.34, -14], [0.63, 54], [0.96, -14], [1.25, 50], [1.56, -10], [1.94, 0]],
       },
     },
     nod: { tracks: { pitch: [[0, 0], [0.17, 9], [0.36, -2], [0.54, 6], [0.78, 0]] } },
@@ -1934,10 +1941,12 @@
         this.dispatchEvent(new Event('load'));
       } catch (err) {
         console.error(err);
+        if (token !== this.loading) return;
         // No WebGL (or a tainted image): show the flat drawing instead.
         this.canvas.remove();
         const flat = this.getAttribute('fallback') || pk?.flat || src;
         this.style.background = `center / ${(zoomOf(this.config) * 100).toFixed(1)}% no-repeat url("${flat}")`;
+        this.dispatchEvent(new Event('avatar-fallback'));
       }
     }
 

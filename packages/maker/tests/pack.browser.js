@@ -2,7 +2,7 @@ import { createApp } from 'vue';
 import { AvatarMaker, AvatarStore } from '../src/index.js';
 import '../../core/src/bot-avatar.js';
 import { createMaker } from '../../../apps/playground/src/composables/maker.ts';
-import { composeFlatLayer } from '../../../apps/playground/src/lib/recolor.ts';
+import { actionsFor } from '../../../apps/playground/src/lib/actions.ts';
 import { downloadBackup } from '../../../apps/playground/src/lib/backup.ts';
 import { checkPack as checkImport } from '../../../apps/playground/src/lib/gallery.ts';
 import { checkPack } from '../../../apps/gallery/src/shared/validate.ts';
@@ -107,7 +107,7 @@ async function checkHand(maker) {
     check(sample(gx, gy - 0.14)[0] > 220 && sample(gx, gy - 0.14)[1] < 30, 'prop hidden');
     check(sample(gx, gy)[1] > 220 && sample(gx, gy)[0] < 30, 'fingers hidden');
   };
-  for (const src of [pack.layers.flat, await composeFlatLayer(pack.layers)]) {
+  for (const src of [pack.layers.flat, await AvatarMaker.composeFlatLayer(pack.layers)]) {
     const img = new Image();
     img.src = src;
     await img.decode();
@@ -191,6 +191,95 @@ async function checkHand(maker) {
   check(maker.draft.value.rig.hand.grip.join() === '0.31,0.76', 'manual grip reset after restoring hand');
 }
 
+async function checkAttachment(maker, classic) {
+  const svg = new File([`<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 256 256">
+    <g id="palm"><rect x="40" y="152" width="48" height="48" fill="blue"/></g>
+    <g id="prop"><rect x="56" y="64" width="16" height="128" fill="red"/></g>
+    <g id="hand"><rect x="48" y="168" width="32" height="16" fill="lime"/></g>
+  </svg>`], 'tool.svg', { type: 'image/svg+xml' });
+  const input = JSON.stringify(classic);
+  await maker.importFile(new File([input], 'classic.json'));
+  const original = await download(maker.download);
+  await maker.setHand(svg);
+  check(!maker.handError.value && actionsFor(maker.draft.value).length === 6, 'attach to existing JSON');
+  const [x, y] = maker.draft.value.rig.hand.grip;
+  check(Math.abs(x - 0.25) < 0.002 && Math.abs(y - 0.6875) < 0.002, 'independent grip used the head crop');
+  Object.assign(maker.tweaks, { handScale: 0.5, handX: 0.25, handY: -0.125, follow: 0.65 });
+  const beforeMove = maker.draft.value.layers.flat;
+  maker.flatPreview.value = true;
+  const until = performance.now() + 5000;
+  while (maker.draft.value.layers.flat === beforeMove && performance.now() < until) {
+    await new Promise(resolve => setTimeout(resolve, 30));
+  }
+  check(maker.draft.value.layers.flat !== beforeMove, 'static preview did not update');
+  const attached = await download(maker.download);
+  check(maker.draft.value.layers.flat === attached.layers.flat, 'static preview differs from export');
+  maker.flatPreview.value = false;
+  check(checkPack(attached).ok && checkImport(attached).ok, 'attachment not portable');
+  for (const key of ['face', 'eyes', 'back', 'hair']) {
+    check(attached.layers[key] === classic.layers[key], 'changed ' + key);
+  }
+  const { hand, ...head } = attached.rig;
+  check(JSON.stringify(head) === JSON.stringify(original.rig), 'changed head rig');
+  check(hand.offset.join() === '0.25,-0.125' && hand.scale === 0.5 && hand.follow === 0.65, 'transform dropped');
+  const assertPlacement = (ctx, u, v) => {
+    const pixel = (dx, dy) => ctx.getImageData(Math.round(ctx.canvas.width * (u + dx)), Math.round(ctx.canvas.height * (v + dy)), 1, 1).data;
+    check(pixel(0, 0)[1] > 205 && pixel(0, 0)[0] < 40, 'offset fingers');
+    check(pixel(0, -0.16)[0] > 205 && pixel(0, -0.16)[1] < 55, 'scaled prop');
+    check(pixel(-0.037, 0)[2] > 205 && pixel(-0.037, 0)[0] < 55, 'offset palm');
+  };
+  const image = new Image();
+  image.src = attached.layers.flat;
+  await image.decode();
+  const canvas = document.createElement('canvas');
+  canvas.width = canvas.height = 512;
+  const ctx = canvas.getContext('2d');
+  ctx.drawImage(image, 0, 0, 512, 512);
+  assertPlacement(ctx, 0.5, 0.5625);
+  const testPack = { ...attached, rig: { ...attached.rig, zoom: 1, overflow: 0 } };
+  BotAvatar.define('tool', testPack);
+  const avatar = document.createElement('bot-avatar');
+  avatar.style.width = '512px';
+  avatar.rig = 'tool';
+  avatar.pose = '0 0';
+  const ready = new Promise(resolve => avatar.addEventListener('load', resolve, { once: true }));
+  document.body.append(avatar);
+  await ready;
+  assertPlacement(avatar.ctx, 0.5, 0.5625);
+  avatar.remove();
+  BotAvatar.undefine('tool');
+  await maker.save();
+  const saved = await AvatarStore.get(maker.current.value.id);
+  check((await saved.handSource.text()) === await svg.text(), 'lost reusable hand source');
+  maker.openRecord(saved);
+  check(maker.draft.value.rig.hand.follow === 0.65 && maker.draft.value.rig.hand.scale === 0.5, 'lost placement on reopen');
+  await maker.setHand(new Blob(['<svg><g id="face"><circle r="5"/></g></svg>']));
+  check(maker.handError.value && maker.draft.value.layers.prop === attached.layers.prop, 'invalid SVG replaced a working prop');
+  await maker.setHand(new Blob(['<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 100 100"><g id="prop"><circle cx="22" cy="55" r="5"/></g></svg>']));
+  check(!maker.draft.value.layers.palm && !maker.draft.value.layers.hand && maker.draft.value.layers.prop, 'old hand survived replacement');
+  await maker.setHand(null);
+  const removed = await download(maker.download);
+  check(!removed.rig.hand && !removed.layers.prop && actionsFor(removed).length === 5, 'remove hand');
+  const translucent = await AvatarMaker.withHand(classic,
+    '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 256 256"><g id="prop" opacity=".18"><rect width="64" height="64"/></g></svg>');
+  check(translucent.layers.prop && Math.abs(translucent.rig.hand.grip[0] - 0.125) < 0.002, 'translucent prop lost');
+  maker.openRecord(saved);
+  maker.tweaks.handX = 0.15;
+  const saving = maker.save();
+  maker.openRecord({ id: 'second', name: 'second', pack: classic });
+  maker.tweaks.handX = -0.22;
+  await saving;
+  const snapshot = await AvatarStore.get(saved.id);
+  check(snapshot.name === saved.name && snapshot.pack.name === saved.name &&
+    snapshot.tweaks.handX === 0.15 && snapshot.pack.rig.hand.offset[0] === 0.15 &&
+    (await snapshot.handSource.text()) === await svg.text(), 'mixed avatar records during async save');
+  check(!maker.saveStatus.value.key, 'wrong avatar received saved status');
+  const pending = maker.setHand(svg);
+  maker.openRecord({ id: 'other', name: 'other', pack: classic });
+  await pending;
+  check(!maker.draft.value.rig.hand && JSON.stringify(classic) === input, 'late attachment overwrote another avatar');
+}
+
 export async function run() {
   const classic = await AvatarMaker.build('/assets/generated/front.jpg', '/assets/generated/front_nobangs.jpg');
   const layers = await AvatarMaker.buildLayers({
@@ -233,6 +322,7 @@ export async function run() {
   checkRig(maker.current.value.base, vector.rig, 'rebuilt base');
   checkRig(maker.draft.value.rig, vector.rig, 'rebuilt draft');
   await checkHand(maker);
+  await checkAttachment(maker, classic);
   app.unmount();
-  return '3 builders, 8 Playground and Gallery round trips, SVG rebuild, hand layers and grip motion';
+  return '3 builders, 8 Playground and Gallery round trips, SVG rebuild, grip motion, prop replacement, placement, fallback and reload';
 }

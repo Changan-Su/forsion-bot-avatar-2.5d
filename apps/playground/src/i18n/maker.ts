@@ -3,6 +3,7 @@
 import { lang } from './index';
 
 const EXACT: Record<string, string> = {
+  '道具 SVG 需要可见的 palm、prop 或 hand 图层': 'The prop SVG needs a visible palm, prop or hand layer',
   读取图片: 'Reading the pictures',
   '解析 SVG 图层': 'Parsing SVG layers',
   合成透明图层: 'Compositing transparent layers',
